@@ -257,3 +257,38 @@ export function getRedistributionRecommendations(
   }
   return recommendations;
 }
+
+export function applyRedistributionTransfer(
+  inventory: InventoryItem[],
+  recommendationId: string,
+  safetyDays: number,
+  today = new Date(),
+) {
+  const recommendation = getRedistributionRecommendations(
+    inventory,
+    safetyDays,
+    today,
+  ).find((entry) => entry.id === recommendationId);
+  if (!recommendation) return null;
+
+  const donor = inventory.find((item) => item.id === recommendation.from.id);
+  const receiver = inventory.find((item) => item.id === recommendation.to.id);
+  if (
+    !donor ||
+    !receiver ||
+    donor.currentStock - recommendation.quantity < recommendation.donorReserve
+  ) {
+    return null;
+  }
+
+  return {
+    recommendation,
+    inventory: inventory.map((item) =>
+      item.id === donor.id
+        ? { ...item, currentStock: item.currentStock - recommendation.quantity }
+        : item.id === receiver.id
+          ? { ...item, currentStock: item.currentStock + recommendation.quantity }
+          : item,
+    ),
+  };
+}

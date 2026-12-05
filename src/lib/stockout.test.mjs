@@ -21,6 +21,7 @@ stockoutModule.paths = Module._nodeModulePaths(directory);
 stockoutModule._compile(stockoutCode, stockoutPath);
 const {
   assessStockout,
+  applyRedistributionTransfer,
   getAverageDailyConsumption,
   getRedistributionRecommendations,
 } = stockoutModule.exports;
@@ -164,5 +165,18 @@ test("redistribution transfers only genuine surplus and preserves donor reserve"
   assert.equal(
     donor.currentStock - recommendation.quantity >= recommendation.donorReserve,
     true,
+  );
+  const firstTransfer = applyRedistributionTransfer(
+    [donor, receiver],
+    recommendation.id,
+    14,
+    today,
+  );
+  assert.ok(firstTransfer);
+  assert.equal(firstTransfer.inventory.find((item) => item.id === donor.id).currentStock, 160);
+  assert.equal(firstTransfer.inventory.find((item) => item.id === receiver.id).currentStock, 10);
+  assert.equal(
+    applyRedistributionTransfer(firstTransfer.inventory, recommendation.id, 14, today),
+    null,
   );
 });

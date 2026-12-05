@@ -56,6 +56,7 @@ import {
 import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { seedAlerts, seedInventory } from "@/lib/seed";
 import {
+  applyRedistributionTransfer,
   assessStockout,
   getAverageDailyConsumption,
   getRedistributionRecommendations,
@@ -72,6 +73,7 @@ import type {
 type View = "overview" | "inventory" | "alerts" | "redistribution" | "forecast" | "assistant";
 type ChatMessage = { role: "assistant" | "user"; text: string };
 const STORAGE_KEY = "medipulse-workspace-v1";
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const HISTORY_LABELS = ["8 wk ago", "7 wk ago", "6 wk ago", "5 wk ago", "4 wk ago", "3 wk ago", "2 wk ago", "Last wk"];
 
 const navigation: Array<{ id: View; label: string; icon: LucideIcon }> = [
@@ -270,6 +272,12 @@ function formatStockCover(days: number) {
 
 function formatDailyUse(units: number) {
   return Number(units.toFixed(1)).toLocaleString("en");
+}
+
+function daysUntilDate(today: Date, date: string) {
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const end = new Date(`${date}T00:00:00`);
+  return Math.ceil((end.getTime() - start.getTime()) / DAY_IN_MS);
 }
 
 function todayLabel(today: Date) {
@@ -608,38 +616,38 @@ export default function MedipulseApp() {
   }
 
   function recordTransfer(recommendationId: string) {
-    const recommendation = getRedistributionRecommendations(data.inventory, data.safetyDays, assessmentDate).find((entry) => entry.id === recommendationId);
-    if (!recommendation) {
-      setToast("This transfer is no longer available. Review the updated stock levels.");
-      return;
-    }
-    const donor = data.inventory.find((item) => item.id === recommendation.from.id);
-    const receiver = data.inventory.find((item) => item.id === recommendation.to.id);
-    if (!donor || !receiver || donor.currentStock - recommendation.quantity < recommendation.donorReserve) {
-      setToast("Transfer blocked: the donor's safety reserve must be protected.");
-      return;
-    }
-    const transfer: TransferRecord = {
-      id: makeId("transfer"),
-      itemId: recommendation.to.id,
-      itemName: recommendation.itemName,
-      fromCenterId: donor.centerId,
-      fromCenterName: donor.centerName,
-      toCenterId: receiver.centerId,
-      toCenterName: receiver.centerName,
-      quantity: recommendation.quantity,
-      createdAt: new Date().toISOString(),
-    };
-    setData((previous) => ({
-      ...previous,
-      inventory: previous.inventory.map((item) => item.id === donor.id
-        ? { ...item, currentStock: item.currentStock - recommendation.quantity }
-        : item.id === receiver.id
-          ? { ...item, currentStock: item.currentStock + recommendation.quantity }
-          : item),
-      transfers: [transfer, ...previous.transfers],
-    }));
-    setToast(`${recommendation.quantity} units transferred to ${receiver.centerName}.`);
+    let message = "Transfer no longer available or blocked to protect the donor's safety reserve.";
+    setData((previous) => {
+      const applied = applyRedistributionTransfer(
+        previous.inventory,
+        recommendationId,
+        previous.safetyDays,
+        assessmentDate,
+      );
+      if (!applied) return previous;
+
+      const { recommendation } = applied;
+      const donor = previous.inventory.find((item) => item.id === recommendation.from.id)!;
+      const receiver = previous.inventory.find((item) => item.id === recommendation.to.id)!;
+      const transfer: TransferRecord = {
+        id: makeId("transfer"),
+        itemId: receiver.id,
+        itemName: recommendation.itemName,
+        fromCenterId: donor.centerId,
+        fromCenterName: donor.centerName,
+        toCenterId: receiver.centerId,
+        toCenterName: receiver.centerName,
+        quantity: recommendation.quantity,
+        createdAt: new Date().toISOString(),
+      };
+      message = `${recommendation.quantity} units transferred to ${receiver.centerName}.`;
+      return {
+        ...previous,
+        inventory: applied.inventory,
+        transfers: [transfer, ...previous.transfers],
+      };
+    });
+    setToast(message);
   }
 
   function askAssistant(question: string) {
@@ -669,8 +677,28 @@ export default function MedipulseApp() {
       } else if (matching.length) {
         response = matching.slice(0, 4).map((item) => {
           const assessment = assessments.get(item.id)!;
-          return `${item.name} (${item.strength}) at ${item.centerName}: ${item.currentStock} units, ${assessment.daysRemaining === Infinity ? "no recent consumption recorded" : `about ${assessment.daysRemaining.toFixed(1)} days of stock`}, ${riskLabel(assessment.risk).toLowerCase()} risk. ${assessment.reason} Suggested order: ${assessment.recommendedQuantity} units.`;
+          const delivery = item.expectedDeliveryDate
+            ? `${item.incomingQuantity} incoming units, ${assessment.deliveryOverdue ? "delivery overdue" : `due ${formatDate(item.expectedDeliveryDate)}`}`
+            : "no delivery scheduled";
+          return `${item.name} (${item.strength}, batch ${item.batch}) at ${item.centerName}: ${item.currentStock} units, ${assessment.daysRemaining === Infinity ? "no recent consumption recorded" : `${formatStockCover(assessment.daysRemaining)} of stock`}, ${riskLabel(assessment.risk).toLowerCase()} risk. Expires ${formatDate(item.expiryDate)}. Supplier: ${item.supplier}; ${delivery}. ${assessment.reason} Suggested order: ${assessment.recommendedQuantity} units.`;
         }).join(" ");
+      } else if (/\b(expir\w*|expiry|batch)\b/.test(lower)) {
+        const upcoming = data.inventory
+          .map((item) => ({ item, days: daysUntilDate(assessmentDate, item.expiryDate) }))
+          .filter(({ days }) => days <= 90)
+          .sort((a, b) => a.days - b.days)
+          .slice(0, 5);
+        response = upcoming.length
+          ? `Batches expiring within 90 days: ${upcoming.map(({ item, days }) => `${item.name} at ${item.centerName} (batch ${item.batch}) ${days < 0 ? `expired ${Math.abs(days)} days ago` : days === 0 ? "expires today" : `expires in ${days} days`}`).join("; ")}.`
+          : "No inventory batches are recorded as expiring within the next 90 days.";
+      } else if (/\b(delivery|deliveries|supplier|incoming)\b/.test(lower)) {
+        const incoming = data.inventory
+          .filter((item) => item.expectedDeliveryDate)
+          .sort((a, b) => a.expectedDeliveryDate!.localeCompare(b.expectedDeliveryDate!))
+          .slice(0, 5);
+        response = incoming.length
+          ? `Scheduled inbound supply: ${incoming.map((item) => `${item.name} at ${item.centerName}: ${item.incomingQuantity} units from ${item.supplier}, ${assessments.get(item.id)?.deliveryOverdue ? "overdue" : `due ${formatDate(item.expectedDeliveryDate)}`}`).join("; ")}.`
+          : "There are no scheduled deliveries in the current inventory records.";
       } else if (/\b(critical|risk|short|stockout|alert|low stock)\b/.test(lower)) {
         const top = activeAlerts.slice(0, 4);
         response = top.length

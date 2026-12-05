@@ -157,6 +157,7 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .key-blue, .key-violet { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: #4385dc; }
 .key-violet { margin-left: 8px; background: #8078dc; }
 .chart-caption { color: #3a9a7a; }
+.chart-caption-negative { color: #bf5961; }
 .chart-area { width: 100%; height: 194px; margin-top: 8px; }
 .chart-area-short { height: 205px; margin-top: 20px; }
 .status-chart-card { padding-bottom: 12px; }
