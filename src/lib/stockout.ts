@@ -106,12 +106,14 @@ export function assessStockout(
     deliveryOverdue
       ? "the scheduled delivery is overdue"
       : daysUntilDelivery === null
-      ? "no incoming delivery is scheduled"
-      : `the next delivery is ${daysUntilDelivery} day${daysUntilDelivery === 1 ? "" : "s"} away`;
+        ? "no incoming delivery is scheduled"
+        : `the next delivery is ${daysUntilDelivery} day${daysUntilDelivery === 1 ? "" : "s"} away`;
   const reason = confirmedShortage
     ? "Recorded stock is at zero; this is a confirmed stockout."
+    : deliveryOverdue
+      ? `The scheduled delivery is overdue; current stock covers about ${daysRemaining.toFixed(1)} days.`
     : stockoutBeforeDelivery
-      ? `Current stock covers about ${Math.floor(daysRemaining)} days, but ${leadTimeReason}.`
+      ? `Current stock covers about ${daysRemaining.toFixed(1)} days, but ${leadTimeReason}.`
       : risk === "critical"
         ? `Current stock covers only about ${daysRemaining.toFixed(1)} days at recent use.`
       : risk === "medium"

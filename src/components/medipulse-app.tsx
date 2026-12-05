@@ -290,22 +290,20 @@ function StatCard({
   detail,
   icon: Icon,
   tone,
-  trend,
 }: {
   label: string;
   value: string | number;
   detail: string;
   icon: LucideIcon;
   tone: string;
-  trend?: "up" | "down";
 }) {
   return (
     <article className="stat-card">
       <div className={`stat-icon ${tone}`}><Icon size={19} strokeWidth={1.8} /></div>
       <div className="stat-label">{label}</div>
       <div className="stat-value">{value}</div>
-      <div className={`stat-detail ${trend === "up" ? "positive" : trend === "down" ? "negative" : ""}`}>
-        {trend === "up" ? <TrendingUp size={14} /> : trend === "down" ? <TrendingDown size={14} /> : <span className="detail-dot" />}
+      <div className="stat-detail">
+        <span className="detail-dot" />
         {detail}
       </div>
     </article>
@@ -694,12 +692,12 @@ export default function MedipulseApp() {
         ...[1, 2, 3, 4].map((week) => ({
           week: `+${week} wk`,
           actual: undefined as number | undefined,
-          forecast: Math.round(selectedForecast.avgDailyConsumption * 7 * (1 + data.seasonalAdjustment / 100) * (1 + week * 0.015)),
+          forecast: Math.round(getAverageDailyConsumption(selectedForecast) * 7 * (1 + data.seasonalAdjustment / 100) * (1 + week * 0.015)),
         })),
       ]
     : [];
   const forecastWeekly = selectedForecast
-    ? Math.round(selectedForecast.avgDailyConsumption * 7 * (1 + data.seasonalAdjustment / 100))
+    ? Math.round(getAverageDailyConsumption(selectedForecast) * 7 * (1 + data.seasonalAdjustment / 100))
     : 0;
   const currentNav = navigation.find((item) => item.id === view)!;
   const greeting = assessmentDate.getHours() < 12
@@ -811,7 +809,7 @@ export default function MedipulseApp() {
           {filteredAlerts.map(({ item, assessment, record }) => (
             <article className={`alert-detail-row alert-${assessment.risk}`} key={item.id}>
               <span className={`warning-icon risk-icon-${assessment.risk}`}><AlertTriangle size={18} /></span>
-              <div className="alert-detail-main"><div className="alert-detail-title"><strong>{item.name}</strong><StatusBadge risk={assessment.risk} />{assessment.confirmedShortage ? <span className="confirmed-label">Confirmed stockout</span> : <span className="estimate-label">Estimate</span>}</div><p>{assessment.reason}</p><div className="alert-meta"><span><MapPin size={13} />{item.centerName}</span><span><Package size={13} />{item.currentStock} units on hand</span><span><Truck size={13} />{item.incomingQuantity ? `${item.incomingQuantity} incoming · ${formatDate(item.expectedDeliveryDate)}` : "No delivery scheduled"}</span><span><CalendarDays size={13} />Stockout estimate: {assessment.estimatedStockoutDate ? formatDate(assessment.estimatedStockoutDate) : "Unavailable"}</span></div><div className="alert-recommendation"><Lightbulb size={15} /><span><strong>{assessment.urgency}.</strong> Suggested replenishment: {assessment.recommendedQuantity} units.</span></div></div>
+              <div className="alert-detail-main"><div className="alert-detail-title"><strong>{item.name}</strong><StatusBadge risk={assessment.risk} />{assessment.confirmedShortage ? <span className="confirmed-label">Confirmed stockout</span> : <span className="estimate-label">Estimate</span>}</div><p>{assessment.reason}</p><div className="alert-meta"><span><MapPin size={13} />{item.centerName}</span><span><Package size={13} />{item.currentStock} units on hand</span><span><Truck size={13} />{item.expectedDeliveryDate ? `${item.incomingQuantity} incoming · ${assessment.deliveryOverdue ? "Overdue" : formatDate(item.expectedDeliveryDate)}` : "No delivery scheduled"}</span><span><CalendarDays size={13} />Stockout estimate: {assessment.estimatedStockoutDate ? formatDate(assessment.estimatedStockoutDate) : "Unavailable"}</span></div><div className="alert-recommendation"><Lightbulb size={15} /><span><strong>{assessment.urgency}.</strong> Suggested replenishment: {assessment.recommendedQuantity} units.</span></div></div>
               <div className="alert-actions">{record?.status === "resolved" ? <span className="acknowledged-label"><CheckCircle2 size={14} /> Resolved</span> : <>{record?.status === "acknowledged" ? <span className="acknowledged-label"><Check size={14} /> Acknowledged</span> : <button className="button button-quiet button-small" onClick={() => updateAlert(item.id, "acknowledged")}>Acknowledge</button>}<button className="button button-primary button-small" onClick={() => updateAlert(item.id, "resolved")}><CheckCircle2 size={14} />Resolve</button></>}</div>
             </article>
           ))}
@@ -855,7 +853,7 @@ export default function MedipulseApp() {
           </div>
         </section>
         {selectedForecast ? <>
-          <section className="forecast-metric-grid"><StatCard label="Average daily use" value={`${selectedForecast.avgDailyConsumption} units`} detail={`at ${selectedForecast.centerName}`} icon={Activity} tone="blue" /><StatCard label="Expected weekly demand" value={`${forecastWeekly} units`} detail={`with ${data.seasonalAdjustment}% seasonal adjustment`} icon={TrendingUp} tone="violet" /><StatCard label="Current stock cover" value={`${Math.floor(assessments.get(selectedForecast.id)?.daysRemaining ?? 0)} days`} detail={`Next delivery ${selectedForecast.expectedDeliveryDate ? formatDate(selectedForecast.expectedDeliveryDate) : "not scheduled"}`} icon={Boxes} tone="amber" /></section>
+          <section className="forecast-metric-grid"><StatCard label="Average daily use" value={`${formatDailyUse(getAverageDailyConsumption(selectedForecast))} units`} detail={`at ${selectedForecast.centerName}`} icon={Activity} tone="blue" /><StatCard label="Expected weekly demand" value={`${forecastWeekly} units`} detail={`with ${data.seasonalAdjustment}% seasonal adjustment`} icon={TrendingUp} tone="violet" /><StatCard label="Current stock cover" value={formatStockCover(assessments.get(selectedForecast.id)?.daysRemaining ?? 0)} detail={`Next delivery ${selectedForecast.expectedDeliveryDate ? formatDate(selectedForecast.expectedDeliveryDate) : "not scheduled"}`} icon={Boxes} tone="amber" /></section>
           <section className="surface-card forecast-chart-card"><div className="card-title-row"><div><h3>Historical and projected demand</h3><p>{selectedForecast.name} · {selectedForecast.centerName} · weekly units</p></div><span className="forecast-legend"><i className="key-blue" /> Actual <i className="key-violet" /> Forecast</span></div><div className="forecast-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={forecastData} margin={{ top: 10, right: 12, left: -16, bottom: 0 }}><CartesianGrid vertical={false} stroke="#edf0f5" /><XAxis dataKey="week" tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "#8791a3" }} /><YAxis tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "#8791a3" }} /><Tooltip contentStyle={{ borderRadius: 12, border: "1px solid #e8ebf1" }} /><Line type="monotone" dataKey="actual" name="Actual" stroke="#4385dc" strokeWidth={2.5} dot={{ r: 3, fill: "#4385dc" }} connectNulls /><Line type="monotone" dataKey="forecast" name="Forecast" stroke="#7b73da" strokeWidth={2.5} strokeDasharray="5 5" dot={{ r: 3, fill: "#7b73da" }} connectNulls /></LineChart></ResponsiveContainer></div><div className="forecast-assumption"><span className="assumption-icon"><Lightbulb size={16} /></span><div><strong>How this forecast works</strong><p>Uses the eight stored weekly consumption observations, current average daily usage, and your seasonal adjustment. The projection assumes a small 1.5% week-over-week trend; it is a planning estimate, not a clinical recommendation.</p></div></div></section>
         </> : <EmptyState icon={Activity} title="No inventory to forecast" detail="Add a medicine record to see demand projections." />}
       </>
