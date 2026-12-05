@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MediPulse
 
-## Getting Started
+MediPulse is a local-first medicine inventory and stockout-prevention workspace for healthcare centre networks. The demo uses seeded inventory and stores changes in the browser's localStorage; it needs no API keys, database, or external service.
 
-First, run the development server:
+## Run locally
 
-```bash
+Requirements: Node.js 20.9 or newer and npm.
+
+```powershell
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). Add and edit stock records, acknowledge or resolve warnings, adjust forecasting assumptions, ask Pulse inventory questions, and record simulated transfers. Data remains in the current browser profile.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Validation
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```powershell
+npm test
+npm run lint
+npm run build
+```
 
-## Learn More
+## Deploy to Vercel
 
-To learn more about Next.js, take a look at the following resources:
+1. Push the project to a Git provider on the existing branch.
+2. In Vercel, choose **Add New → Project** and import the repository.
+3. Keep the detected Next.js framework and default build settings (`npm run build`); no environment variables are required.
+4. Select **Deploy**. Vercel will build and publish the app.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Each visitor's demo data is stored in that visitor's browser, not shared with other users or persisted to a central database. Use a secured shared backend and appropriate access controls before using this prototype for real patient-care operations.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Stock planning model
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Daily consumption is the entered recent average. Estimated days remaining are current on-hand units divided by average daily consumption.
+- Risk considers current cover, the configurable safety-cover setting, and whether a scheduled delivery can arrive in time. Incoming quantity is included in projected stock at delivery.
+- A recorded zero balance is labelled a confirmed stockout. Non-zero balances and future stockout dates are estimates, not confirmed shortages.
+- Replenishment suggestions target at least 30 days of cover (or twice the minimum stock), less recorded incoming units.
+- Redistribution only uses stock above the donor's greater of minimum stock and safety reserve. Recording a simulated transfer updates both centre balances.
+- Demand projections use the eight saved weekly consumption observations, average daily consumption, a configurable seasonal adjustment, and an explicitly labelled 1.5% weekly trend assumption.
+- Pulse is a transparent rule-based inventory assistant. It does not connect to an AI service and does not provide clinical or prescribing advice.
