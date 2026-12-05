@@ -399,13 +399,16 @@ function InventoryForm({
       setError("This medicine, strength, and batch already exist at that centre.");
       return;
     }
-    const history = item
-      ? [...item.history.slice(-7), Number(form.avgDailyConsumption) * 7]
-      : [Number(form.avgDailyConsumption) * 7];
-    const averageDailyConsumption =
-      history.reduce((total, weeklyTotal) => total + weeklyTotal, 0) /
-      history.length /
-      7;
+    const enteredDailyConsumption = Number(form.avgDailyConsumption);
+    const history =
+      item && item.history.length
+        ? [...item.history.slice(-7), enteredDailyConsumption * 7]
+        : [];
+    const averageDailyConsumption = history.length
+      ? history.reduce((total, weeklyTotal) => total + weeklyTotal, 0) /
+        history.length /
+        7
+      : enteredDailyConsumption;
     onSave({
       id: item?.id ?? makeId("medicine"),
       name: form.name.trim(),
