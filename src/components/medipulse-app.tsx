@@ -69,10 +69,14 @@ import type {
   RiskLevel,
   TransferRecord,
 } from "@/lib/types";
+import { assessExpiry } from "@/lib/expiry";
+import { planProcurement } from "@/lib/procurement";
+import { approveTransfer, rejectTransfer } from "@/lib/approval";
+import { sanitiseQuestion } from "@/lib/assistant";
+import { STORAGE_KEY } from "@/lib/constants";
 
-type View = "overview" | "inventory" | "alerts" | "redistribution" | "forecast" | "assistant";
+type View = "overview" | "inventory" | "alerts" | "redistribution" | "forecast" | "expiry" | "procurement" | "assistant";
 type ChatMessage = { role: "assistant" | "user"; text: string };
-const STORAGE_KEY = "medipulse-workspace-v1";
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const HISTORY_LABELS = ["8 wk ago", "7 wk ago", "6 wk ago", "5 wk ago", "4 wk ago", "3 wk ago", "2 wk ago", "Last wk"];
 
@@ -82,6 +86,8 @@ const navigation: Array<{ id: View; label: string; icon: LucideIcon }> = [
   { id: "alerts", label: "Early warnings", icon: Bell },
   { id: "redistribution", label: "Redistribution", icon: ArrowLeftRight },
   { id: "forecast", label: "Demand forecast", icon: Activity },
+  { id: "expiry", label: "Expiry", icon: CalendarDays },
+  { id: "procurement", label: "Procurement", icon: Truck },
   { id: "assistant", label: "Pulse assistant", icon: Sparkles },
 ];
 
@@ -355,6 +361,7 @@ function InventoryForm({
     safetyStock: String(item?.safetyStock ?? ""),
     avgDailyConsumption: String(item ? getAverageDailyConsumption(item) : ""),
     supplier: item?.supplier ?? "",
+    supplierLeadTimeDays: String(item?.supplierLeadTimeDays ?? 7),
     expectedDeliveryDate: item?.expectedDeliveryDate ?? "",
     incomingQuantity: String(item?.incomingQuantity ?? "0"),
   });
@@ -363,7 +370,7 @@ function InventoryForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const numericFields = ["currentStock", "minStock", "safetyStock", "avgDailyConsumption", "incomingQuantity"] as const;
+    const numericFields = ["currentStock", "minStock", "safetyStock", "avgDailyConsumption", "incomingQuantity", "supplierLeadTimeDays"] as const;
     if (!form.name.trim() || !form.strength.trim() || !form.batch.trim() || !form.expiryDate || !form.supplier.trim()) {
       setError("Complete all required fields before saving.");
       return;
@@ -424,6 +431,7 @@ function InventoryForm({
       safetyStock: Number(form.safetyStock),
       avgDailyConsumption: averageDailyConsumption,
       supplier: form.supplier.trim(),
+      supplierLeadTimeDays: Number(form.supplierLeadTimeDays),
       expectedDeliveryDate: form.expectedDeliveryDate || null,
       incomingQuantity: Number(form.incomingQuantity),
       history,
@@ -464,6 +472,7 @@ function InventoryForm({
             {input("safetyStock", "Safety reserve", "number")}
             {input("avgDailyConsumption", "Avg. daily use", "number")}
             {input("supplier", "Supplier")}
+            {input("supplierLeadTimeDays", "Supplier lead time (days)", "number")}
             {input("expectedDeliveryDate", "Expected delivery", "date", false)}
             {input("incomingQuantity", "Incoming quantity", "number", false)}
           </div>
@@ -619,7 +628,7 @@ export default function MedipulseApp() {
   }
 
   function recordTransfer(recommendationId: string) {
-    let message = "Transfer no longer available or blocked to protect the donor's safety reserve.";
+    let message = "Transfer no longer available or blocked by expiry/transport rules.";
     setData((previous) => {
       const applied = applyRedistributionTransfer(
         previous.inventory,
@@ -630,8 +639,9 @@ export default function MedipulseApp() {
       if (!applied) return previous;
 
       const { recommendation } = applied;
-      const donor = previous.inventory.find((item) => item.id === recommendation.from.id)!;
-      const receiver = previous.inventory.find((item) => item.id === recommendation.to.id)!;
+      const donor = previous.inventory.find((item) => item.id === recommendation.from.id);
+      const receiver = previous.inventory.find((item) => item.id === recommendation.to.id);
+      if (!donor || !receiver) return previous;
       const transfer: TransferRecord = {
         id: makeId("transfer"),
         itemId: receiver.id,
@@ -642,19 +652,58 @@ export default function MedipulseApp() {
         toCenterName: receiver.centerName,
         quantity: recommendation.quantity,
         createdAt: new Date().toISOString(),
+        status: "proposed",
+        proposedBy: "Alex Morgan",
+        proposedAt: new Date().toISOString(),
+        decidedBy: null,
+        decidedAt: null,
+        expiryRiskUnitsSaved: recommendation.expiryRiskUnitsSaved,
+        distanceKm: recommendation.distanceKm,
+        transitDays: recommendation.transitDays,
       };
-      message = `${recommendation.quantity} units transferred to ${receiver.centerName}.`;
+      message = `${recommendation.quantity} units proposed for transfer to ${receiver.centerName}.`;
       return {
         ...previous,
-        inventory: applied.inventory,
         transfers: [transfer, ...previous.transfers],
       };
     });
     setToast(message);
   }
 
+  function decideTransfer(transfer: TransferRecord, decision: "approved" | "rejected") {
+    if (!window.confirm(`Confirm ${decision === "approved" ? "approval" : "rejection"} of this proposed transfer?`)) return;
+    setData((previous) => {
+      if (decision === "approved") {
+        const result = approveTransfer(
+          previous.inventory,
+          transfer,
+          previous.transfers,
+          "Alex Morgan",
+          assessmentDate,
+        );
+        if (!result.changed || !result.transfer) return previous;
+        return {
+          ...previous,
+          inventory: result.inventory,
+          transfers: previous.transfers.map((entry) =>
+            entry.id === transfer.id ? result.transfer! : entry,
+          ),
+        };
+      }
+      const rejected = rejectTransfer(transfer, previous.transfers, "Alex Morgan", assessmentDate);
+      if (!rejected) return previous;
+      return {
+        ...previous,
+        transfers: previous.transfers.map((entry) =>
+          entry.id === transfer.id ? rejected : entry,
+        ),
+      };
+    });
+    setToast(decision === "approved" ? "Transfer approved; stock balances updated." : "Transfer proposal rejected.");
+  }
+
   function askAssistant(question: string) {
-    const query = question.trim();
+    const query = sanitiseQuestion(question);
     if (!query) return;
     const lower = query.toLowerCase();
     let response: string;
@@ -713,7 +762,13 @@ export default function MedipulseApp() {
         response = "I can answer questions about current stock, expiry and delivery dates, risk estimates, recommended order quantities, and safe transfers. Try asking “Which medicines are at risk?” or name a medicine and centre. My answers are rule-based and use only this workspace’s saved inventory.";
       }
     }
-    setChatMessages((messages) => [...messages, { role: "user", text: query }, { role: "assistant", text: response }]);
+    setChatMessages((messages) =>
+      [
+        ...messages,
+        { role: "user" as const, text: query },
+        { role: "assistant" as const, text: response },
+      ].slice(-30),
+    );
     setChatInput("");
   }
 
@@ -800,7 +855,7 @@ export default function MedipulseApp() {
           </div>
           <label className="sort-select">Sort by <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="risk">Risk level</option><option value="name">Name</option><option value="stock">Lowest stock</option><option value="expiry">Expiry date</option></select><ChevronDown size={14} /></label>
         </div>
-        <div className="table-scroll"><table className="inventory-table"><thead><tr><th>Medicine</th><th>Centre</th><th>Stock level</th><th>Daily use</th><th>Est. cover</th><th>Expiry</th><th>Risk</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
+        <div className="table-scroll"><table className="inventory-table"><caption className="sr-only">Medicine inventory records</caption><thead><tr><th scope="col">Medicine</th><th scope="col">Centre</th><th scope="col">Stock level</th><th scope="col">Daily use</th><th scope="col">Est. cover</th><th scope="col">Expiry</th><th scope="col">Risk</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead><tbody>
           {filteredInventory.map((item) => {
             const assessment = assessments.get(item.id)!;
             return <tr key={item.id}>
@@ -861,13 +916,13 @@ export default function MedipulseApp() {
               <div className="transfer-card-top"><div className="transfer-medicine-icon"><Pill size={17} /></div><div className="transfer-title"><strong>{recommendation.itemName}</strong><span>{recommendation.strength}</span></div><span className="transfer-units">{recommendation.quantity}<small> units</small></span></div>
               <div className="route-line"><div className="route-stop"><span className="route-dot donor" /><div><small>Donor centre</small><strong>{recommendation.from.centerName}</strong></div></div><div className="route-arrow"><ArrowRight size={15} /></div><div className="route-stop"><span className="route-dot receiver" /><div><small>Receiving centre</small><strong>{recommendation.to.centerName}</strong></div></div></div>
               <div className="transfer-insight"><Lightbulb size={15} /><p>{recommendation.explanation}</p></div>
-              <div className="transfer-card-footer"><span><ShieldCheck size={14} /> Donor retains {recommendation.from.currentStock - recommendation.quantity} units</span><button className="button button-primary button-small" onClick={() => recordTransfer(recommendation.id)}>Record transfer <ArrowRight size={14} /></button></div>
+              <div className="transfer-card-footer"><span><ShieldCheck size={14} /> Donor retains {recommendation.from.currentStock - recommendation.quantity} units · {recommendation.distanceKm} km · {recommendation.transitDays} day(s)</span><button className="button button-primary button-small" onClick={() => recordTransfer(recommendation.id)}>Propose transfer <ArrowRight size={14} /></button></div>
             </article>
           ))}
           {!recommendations.length && <div className="surface-card empty-transfer"><EmptyState icon={CheckCircle2} title="No safe transfers needed" detail="There are no current shortages with a matching donor that has transferable surplus." /></div>}
         </section>
         <section className="surface-card transfer-history-card"><div className="card-title-row"><div><h3>Recent simulated transfers</h3><p>Transfer records update both centres’ available inventory.</p></div><span className="action-count">{data.transfers.length} recorded</span></div>
-          {data.transfers.length ? data.transfers.slice(0, 5).map((transfer) => <div className="history-transfer-row" key={transfer.id}><span className="history-transfer-icon"><ArrowLeftRight size={16} /></span><span><strong>{transfer.quantity} × {transfer.itemName}</strong><small>{transfer.fromCenterName} → {transfer.toCenterName}</small></span><time>{formatDate(transfer.createdAt)}</time></div>) : <EmptyState icon={ArrowLeftRight} title="No transfers recorded yet" detail="Choose a recommendation above to simulate a stock transfer." />}
+          {data.transfers.length ? data.transfers.slice(0, 5).map((transfer) => <div className="history-transfer-row" key={transfer.id}><span className="history-transfer-icon"><ArrowLeftRight size={16} /></span><span><strong>{transfer.quantity} × {transfer.itemName}</strong><small>{transfer.fromCenterName} → {transfer.toCenterName}</small><small>Status: {transfer.status}{transfer.decidedBy ? ` · ${transfer.decidedBy}` : ""}</small></span>{transfer.status === "proposed" ? <div className="row-actions"><button className="button button-primary button-small" onClick={() => decideTransfer(transfer, "approved")}>Approve</button><button className="button button-quiet button-small" onClick={() => decideTransfer(transfer, "rejected")}>Reject</button></div> : <time>{formatDate(transfer.decidedAt ?? transfer.createdAt)}</time>}</div>) : <EmptyState icon={ArrowLeftRight} title="No transfer proposals yet" detail="Choose a recommendation above to create a proposed stock transfer." />}
         </section>
       </>
     );
@@ -891,6 +946,81 @@ export default function MedipulseApp() {
     );
   }
 
+  function renderExpiry() {
+    const expiring = data.inventory
+      .map((item) => ({ item, assessment: assessExpiry(item, assessmentDate) }))
+      .filter(({ assessment }) => assessment.status !== "ok")
+      .sort((a, b) => a.assessment.daysToExpiry - b.assessment.daysToExpiry);
+    return (
+      <section className="surface-card table-card">
+        <div className="table-scroll">
+          <table className="inventory-table">
+            <caption className="sr-only">Medicine batches approaching expiry</caption>
+            <thead>
+              <tr>
+                <th scope="col">Medicine</th>
+                <th scope="col">Centre</th>
+                <th scope="col">Expiry</th>
+                <th scope="col">At-risk units</th>
+                <th scope="col">Recommended action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {expiring.map(({ item, assessment }) => (
+                <tr key={item.id}>
+                  <td><strong>{item.name}</strong><small> · Batch {item.batch}</small></td>
+                  <td>{item.centerName}</td>
+                  <td>{assessment.status === "expired" ? "Expired" : `${assessment.daysToExpiry} days`}</td>
+                  <td>{assessment.atRiskUnits}</td>
+                  <td>{assessment.recommendedAction}</td>
+                </tr>
+              ))}
+              {!expiring.length && <tr><td colSpan={5}><EmptyState icon={ShieldCheck} title="No expiry risks" detail="No batches are expired or inside the warning window." /></td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  }
+
+  function renderProcurement() {
+    const plans = data.inventory.map((item) => ({
+      item,
+      plan: planProcurement(item, data.safetyDays, assessmentDate),
+    })).sort((a, b) => a.plan.reorderByDate.localeCompare(b.plan.reorderByDate));
+    return (
+      <section className="surface-card table-card">
+        <div className="table-scroll">
+          <table className="inventory-table">
+            <caption className="sr-only">Lead-time-aware procurement plan</caption>
+            <thead>
+              <tr>
+                <th scope="col">Medicine</th>
+                <th scope="col">Centre</th>
+                <th scope="col">Reorder by</th>
+                <th scope="col">Order quantity</th>
+                <th scope="col">Lead time</th>
+                <th scope="col">Urgency</th>
+              </tr>
+            </thead>
+            <tbody>
+              {plans.map(({ item, plan }) => (
+                <tr key={item.id}>
+                  <td><strong>{item.name}</strong><small> · {item.batch}</small></td>
+                  <td>{item.centerName}</td>
+                  <td>{formatDate(plan.reorderByDate)}</td>
+                  <td>{plan.orderQuantity} units</td>
+                  <td>{plan.leadTimeDays} days</td>
+                  <td>{plan.urgency}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    );
+  }
+
   function renderAssistant() {
     return (
       <section className="assistant-layout">
@@ -899,7 +1029,7 @@ export default function MedipulseApp() {
           <div className="chat-messages" aria-live="polite">
             {chatMessages.map((message, index) => <div className={`chat-message ${message.role === "user" ? "chat-user" : ""}`} key={`${message.role}-${index}`}><span className={`chat-avatar ${message.role === "user" ? "chat-user-avatar" : ""}`}>{message.role === "user" ? "A" : <Sparkles size={15} />}</span><div className="chat-bubble"><span className="chat-sender">{message.role === "user" ? "You" : "Pulse"}</span><p>{message.text}</p></div></div>)}
           </div>
-          <form className="chat-form" onSubmit={(event) => { event.preventDefault(); askAssistant(chatInput); }}><input aria-label="Ask the inventory assistant" value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Ask about stock, risk, or transfers…" /><button type="submit" className="send-button" aria-label="Send message" disabled={!chatInput.trim()}><Send size={17} /></button></form>
+          <form className="chat-form" onSubmit={(event) => { event.preventDefault(); askAssistant(chatInput); }}><input aria-label="Ask the inventory assistant" maxLength={300} value={chatInput} onChange={(event) => setChatInput(event.target.value)} placeholder="Ask about stock, risk, or transfers…" /><button type="submit" className="send-button" aria-label="Send message" disabled={!chatInput.trim()}><Send size={17} /></button></form>
           <div className="chat-disclaimer"><CircleAlert size={13} /> Inventory support only — not for clinical or prescribing advice.</div>
         </div>
         <aside className="assistant-side">
@@ -912,17 +1042,18 @@ export default function MedipulseApp() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <aside className={`sidebar ${mobileSidebarOpen ? "sidebar-open" : ""}`}>
         <div className="brand"><span className="brand-mark"><HeartPulse size={22} strokeWidth={2.2} /></span><span>Medi<span>Pulse</span></span><button className="mobile-close icon-button" onClick={() => setMobileSidebarOpen(false)} aria-label="Close navigation"><X size={19} /></button></div>
         <div className="workspace-picker"><div className="workspace-logo">CH</div><span><strong>Community Health</strong><small>Regional network</small></span><ChevronDown size={15} /></div>
         <div className="side-label">WORKSPACE</div>
-        <nav className="side-nav" aria-label="Main navigation">{navigation.map((item) => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${view === item.id ? "nav-active" : ""}`} onClick={() => { setView(item.id); setMobileSidebarOpen(false); }}><Icon size={18} strokeWidth={1.8} /><span>{item.label}</span>{item.id === "alerts" && activeAlerts.length > 0 && <span className="nav-count">{activeAlerts.length}</span>}</button>; })}</nav>
+        <nav className="side-nav" aria-label="Main navigation">{navigation.map((item) => { const Icon = item.icon; return <button key={item.id} aria-current={view === item.id ? "page" : undefined} className={`nav-item ${view === item.id ? "nav-active" : ""}`} onClick={() => { setView(item.id); setMobileSidebarOpen(false); }}><Icon size={18} strokeWidth={1.8} /><span>{item.label}</span>{item.id === "alerts" && activeAlerts.length > 0 && <span className="nav-count">{activeAlerts.length}</span>}</button>; })}</nav>
         <div className="side-label side-centres-label">HEALTHCARE CENTRES</div>
         <div className="centre-list">{centers.map(([id, name], index) => <button key={id} className={`centre-item ${centerFilter === id ? "centre-selected" : ""}`} onClick={() => { setCenterFilter(centerFilter === id ? "all" : id); setView("inventory"); }}><span className={`centre-dot centre-dot-${index % 4}`} />{name}<span className="centre-stock-count">{data.inventory.filter((item) => item.centerId === id).length}</span></button>)}</div>
         <div className="sidebar-bottom"><div className="support-card"><span className="support-icon"><Lightbulb size={17} /></span><strong>Stockout prevention</strong><p>Plan ahead with demand insights and shared inventory.</p><button onClick={() => setView("forecast")}>Explore forecasts <ArrowRight size={13} /></button></div><button className="sidebar-settings" onClick={() => setView("forecast")}><Settings2 size={17} />Forecast settings</button><div className="sidebar-profile"><span className="profile-avatar">AM</span><span><strong>Alex Morgan</strong><small>Inventory manager</small></span><MoreHorizontal size={18} /></div></div>
       </aside>
       {mobileSidebarOpen && <button className="sidebar-backdrop" aria-label="Close navigation" onClick={() => setMobileSidebarOpen(false)} />}
-      <main className="main-panel">
+      <main id="main-content" tabIndex={-1} className="main-panel">
         <header className="topbar"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setMobileSidebarOpen(true)}><Menu size={20} /></button><div className="breadcrumb"><span>Community Health</span><ChevronRight size={14} /><strong>{currentNav.label}</strong></div><div className="topbar-right"><span className="current-day">{todayLabel(assessmentDate)}</span><button className="icon-button notification-button" aria-label={`${activeAlerts.length} active alerts`} onClick={() => setView("alerts")}><Bell size={18} />{activeAlerts.length > 0 && <i />}</button><span className="top-profile">AM</span></div></header>
         <div className="page-content">
           <div className="page-heading"><div><div className="page-kicker"><span className="live-dot" /> LIVE INVENTORY SNAPSHOT <span className="kicker-divider">·</span> {centers.length} CENTRES</div><h1>{view === "overview" ? `${greeting}, Alex` : currentNav.label}<span className="heading-period">.</span></h1><p>{view === "overview" ? "Here’s what’s happening across your healthcare network today." : view === "inventory" ? "Track on-hand stock, monitor expiry dates, and manage replenishment." : view === "alerts" ? "Clear, actionable early warnings based on your current inventory." : view === "redistribution" ? "Safely rebalance medicines across your healthcare network." : view === "forecast" ? "Understand demand patterns and plan ahead with transparent estimates." : "Ask questions about your saved stock, risk estimates, and transfer options."}</p></div><div className="heading-actions"><span className="sync-status"><span className="live-dot" />Saved locally</span>{view === "inventory" && <button className="button button-primary" onClick={() => openForm()}><Plus size={17} />Add medicine</button>}</div></div>
@@ -932,6 +1063,8 @@ export default function MedipulseApp() {
           {view === "alerts" && renderAlerts()}
           {view === "redistribution" && renderRedistribution()}
           {view === "forecast" && renderForecast()}
+          {view === "expiry" && renderExpiry()}
+          {view === "procurement" && renderProcurement()}
           {view === "assistant" && renderAssistant()}
           <footer className="page-footer"><span><HeartPulse size={14} /> MediPulse <span className="footer-divider">·</span> Better visibility. Fewer stockouts.</span><span>Inventory estimates are for operational planning only.</span></footer>
         </div>

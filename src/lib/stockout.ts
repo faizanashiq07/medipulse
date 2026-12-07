@@ -1,4 +1,7 @@
 import type { InventoryItem, RiskLevel } from "./types";
+import { assessExpiry } from "./expiry";
+import { getTransferFeasibility } from "./transport";
+import { CRITICAL_DAYS_THRESHOLD, RISK_RANK, REDISTRIBUTION_TARGET_DAYS } from "./constants";
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -13,6 +16,20 @@ export type StockoutAssessment = {
   reason: string;
   recommendedQuantity: number;
   urgency: string;
+};
+
+export type RedistributionRecommendation = {
+  id: string;
+  itemName: string;
+  strength: string;
+  from: InventoryItem;
+  to: InventoryItem;
+  quantity: number;
+  donorReserve: number;
+  explanation: string;
+  expiryRiskUnitsSaved: number;
+  distanceKm: number;
+  transitDays: number;
 };
 
 export function getAverageDailyConsumption(item: InventoryItem): number {
@@ -75,7 +92,7 @@ export function assessStockout(
   let risk: RiskLevel = "low";
   if (item.currentStock <= 0) {
     risk = "critical";
-  } else if (daysRemaining <= 3) {
+  } else if (daysRemaining <= CRITICAL_DAYS_THRESHOLD) {
     risk = "critical";
   } else if (
     stockoutBeforeDelivery ||
@@ -158,29 +175,19 @@ export function getRedistributionRecommendations(
   inventory: InventoryItem[],
   safetyDays: number,
   today = new Date(),
-) {
-  const recommendations: Array<{
-    id: string;
-    itemName: string;
-    strength: string;
-    from: InventoryItem;
-    to: InventoryItem;
-    quantity: number;
-    donorReserve: number;
-    explanation: string;
-  }> = [];
-  const targetDays = Math.max(14, safetyDays * 2);
-  const medicines = new Set(
-    inventory.map((item) => `${item.genericName.toLowerCase()}|${item.strength}`),
-  );
+): RedistributionRecommendation[] {
+  const recommendations: RedistributionRecommendation[] = [];
+  const targetDays = Math.max(REDISTRIBUTION_TARGET_DAYS, safetyDays * 2);
+  const medicines = new Map<string, InventoryItem[]>();
+  for (const item of inventory) {
+    const key = `${item.genericName.toLowerCase()}|${item.strength.toLowerCase()}`;
+    const entries = medicines.get(key);
+    if (entries) entries.push(item);
+    else medicines.set(key, [item]);
+  }
 
-  for (const medicineKey of medicines) {
-    const [genericName, strength] = medicineKey.split("|");
-    const matching = inventory.filter(
-      (item) =>
-        item.genericName.toLowerCase() === genericName &&
-        item.strength === strength,
-    );
+  for (const matching of medicines.values()) {
+    if (matching.length < 2) continue;
     const donors = matching
       .map((item) => ({
         item,
@@ -190,7 +197,14 @@ export function getRedistributionRecommendations(
         ),
       }))
       .filter(({ surplus }) => surplus > 0)
-      .sort((a, b) => b.surplus - a.surplus);
+      .sort((a, b) => {
+        const aExpiry = assessExpiry(a.item, today);
+        const bExpiry = assessExpiry(b.item, today);
+        if (aExpiry.atRiskUnits !== bExpiry.atRiskUnits) {
+          return bExpiry.atRiskUnits - aExpiry.atRiskUnits;
+        }
+        return b.surplus - a.surplus;
+      });
     const receivers = matching
       .map((item) => {
         const assessment = assessStockout(item, safetyDays, today);
@@ -215,8 +229,7 @@ export function getRedistributionRecommendations(
       .filter(({ deficit, risk }) => deficit > 0 && risk !== "low")
       .sort(
         (a, b) =>
-          ["critical", "high", "medium"].indexOf(a.risk) -
-          ["critical", "high", "medium"].indexOf(b.risk),
+          RISK_RANK[a.risk] - RISK_RANK[b.risk],
       );
 
     for (const receiver of receivers) {
@@ -226,6 +239,9 @@ export function getRedistributionRecommendations(
         }
         const quantity = Math.min(donor.surplus, receiver.deficit);
         if (quantity <= 0) continue;
+        const expiry = assessExpiry(donor.item, today);
+        const feasibility = getTransferFeasibility(donor.item, receiver.item, quantity, today);
+        if (!feasibility.feasible) continue;
         const reserve = Math.max(donor.item.minStock, donor.item.safetyStock);
         const donorDays = Math.floor(
           (donor.item.currentStock - quantity) /
@@ -248,6 +264,9 @@ export function getRedistributionRecommendations(
           quantity,
           donorReserve: reserve,
           explanation: `${donor.item.centerName} retains ${donor.item.currentStock - quantity} units (${donorDays} days of cover), above its ${reserve}-unit reserve. ${receiver.item.centerName} is below its ${targetDays}-day target${deliveryClause}.`,
+          expiryRiskUnitsSaved: Math.min(quantity, expiry.atRiskUnits),
+          distanceKm: feasibility.distanceKm,
+          transitDays: feasibility.transitDays,
         });
         donor.surplus -= quantity;
         receiver.deficit -= quantity;

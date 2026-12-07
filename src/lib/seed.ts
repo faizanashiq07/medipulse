@@ -9,7 +9,7 @@ const dateFromToday = (offset: number) => {
 const commonHistory = (daily: number, factors: number[]) =>
   factors.map((factor) => Math.round(daily * 7 * factor));
 
-export const seedInventory: InventoryItem[] = [
+export const seedInventory: InventoryItem[] = ([
   {
     id: "amox-riverside",
     name: "Amoxicillin",
@@ -295,7 +295,48 @@ export const seedInventory: InventoryItem[] = [
     incomingQuantity: 90,
     history: commonHistory(7, [0.91, 0.96, 1.01, 1.04, 1.1, 1.12, 1.09, 1.16]),
   },
-];
+  ...([
+    ["facility-a", "Facility A", "Medicine X", "X-001", 5, 25, 20, 1],
+    ["facility-b", "Facility B", "Medicine X", "X-002", 100, 20, 30, 1],
+    ["facility-c", "Facility C", "Medicine X", "X-003", 20, 15, 15, 1],
+    ["facility-a", "Facility A", "Medicine Y", "Y-001", 80, 20, 20, 2],
+    ["facility-b", "Facility B", "Medicine Y", "Y-002", 10, 20, 15, 2],
+    ["facility-c", "Facility C", "Medicine Y", "Y-003", 15, 20, 10, 2],
+    ["facility-a", "Facility A", "Medicine Z", "Z-001", 20, 15, 10, 3],
+    ["facility-b", "Facility B", "Medicine Z", "Z-002", 15, 15, 10, 3],
+    ["facility-c", "Facility C", "Medicine Z", "Z-003", 120, 15, 10, 3],
+  ] as Array<[string, string, string, string, number, number, number, number]>).map(
+    ([centerId, centerName, name, batch, stock, minStock, safetyStock]) => ({
+      id: `${name.toLowerCase()}-${centerId}`,
+      name,
+      genericName: name.toLowerCase(),
+      category: "Essential medicine",
+      strength: "standard",
+      batch,
+      expiryDate: centerId === "facility-b" && name === "Medicine X"
+        ? dateFromToday(20)
+        : dateFromToday(240),
+      centerId,
+      centerName,
+      currentStock: stock,
+      minStock,
+      safetyStock,
+      avgDailyConsumption: name === "Medicine X" ? 1 : name === "Medicine Y" ? 2 : 3,
+      supplier: "Demo Medical Supply",
+      expectedDeliveryDate: centerId === "facility-a" ? dateFromToday(name === "Medicine X" ? 4 : 7) : null,
+      incomingQuantity: centerId === "facility-a" ? 40 : 0,
+      history: commonHistory(name === "Medicine X" ? 1 : name === "Medicine Y" ? 2 : 3, [1, 1, 1, 1, 1, 1, 1, 1]),
+    }),
+  ),
+] as Array<Omit<InventoryItem, "supplierLeadTimeDays">>).map((item) => ({
+  ...item,
+  supplierLeadTimeDays:
+    item.supplier === "MedSupply Co." ? 3 :
+    item.supplier === "Community Pharma" ? 5 :
+    item.supplier === "WellSpring Medical" ? 4 :
+    item.supplier === "Relief Health Network" ? 6 :
+    item.supplier === "AeroMed Supplies" ? 5 : 7,
+}));
 
 export const seedAlerts: AlertRecord[] = [
   { id: "alert-ors", itemId: "ors-lakeside", status: "open", createdAt: dateFromToday(-1) },

@@ -18,6 +18,7 @@ export type InventoryItem = {
   expectedDeliveryDate: string | null;
   incomingQuantity: number;
   history: number[];
+  supplierLeadTimeDays: number;
 };
 
 export type AlertStatus = "open" | "acknowledged" | "resolved";
@@ -39,6 +40,14 @@ export type TransferRecord = {
   toCenterName: string;
   quantity: number;
   createdAt: string;
+  status: "proposed" | "approved" | "rejected";
+  proposedBy: string;
+  proposedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  expiryRiskUnitsSaved?: number;
+  distanceKm?: number;
+  transitDays?: number;
 };
 
 export type AppData = {
