@@ -4,7 +4,6 @@ export const EXPIRY_CRITICAL_DAYS = 30;
 export const EXPIRY_WARNING_DAYS = 90;
 export const REDISTRIBUTION_TARGET_DAYS = 14;
 export const WEEKLY_TREND_RATE = 0.015;
-export const DEFAULT_TREND_RATE = 0.015;
 export const PER_TRIP_CAPACITY = 500;
 export const SUPPLY_DAYS_TARGET = 30;
 export const RISK_ORDER = ["critical", "high", "medium", "low"] as const;

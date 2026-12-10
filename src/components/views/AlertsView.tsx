@@ -15,12 +15,14 @@ import {
 } from "lucide-react";
 import { useMedipulse } from "@/hooks/use-medipulse";
 import { formatDate } from "@/lib/format";
+import { explainRisk } from "@/lib/insights";
 import EmptyState from "@/components/EmptyState";
 import StatusBadge from "@/components/StatusBadge";
 
 export default function AlertsView() {
   const {
     activeAlerts,
+    recommendations,
     filteredAlerts,
     alertFilter,
     setAlertFilter,
@@ -97,8 +99,10 @@ export default function AlertsView() {
             </label>
           </div>
         </div>
-        {filteredAlerts.map(({ item, assessment, record }) => (
-          <article className={`alert-detail-row alert-${assessment.risk}`} key={item.id}>
+        {filteredAlerts.map(({ item, assessment, record }) => {
+          const insight = explainRisk(item, assessment, recommendations);
+          return (
+            <article className={`alert-detail-row alert-${assessment.risk}`} key={item.id}>
             <span className={`warning-icon risk-icon-${assessment.risk}`}>
               <AlertTriangle size={18} />
             </span>
@@ -113,6 +117,8 @@ export default function AlertsView() {
                 )}
               </div>
               <p>{assessment.reason}</p>
+              <p><strong>Cause:</strong> {insight.cause}</p>
+              <p><strong>Affected facilities:</strong> {insight.affectedFacilities.join(", ")}</p>
               <div className="alert-meta">
                 <span>
                   <MapPin size={13} />
@@ -141,6 +147,7 @@ export default function AlertsView() {
                 <span>
                   <strong>{assessment.urgency}.</strong> Suggested replenishment:{" "}
                   {assessment.recommendedQuantity} units.
+                  {" "}{insight.recommendedAction}
                 </span>
               </div>
             </div>
@@ -173,8 +180,9 @@ export default function AlertsView() {
                 </>
               )}
             </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
         {!filteredAlerts.length && (
           <EmptyState
             icon={ShieldCheck}
