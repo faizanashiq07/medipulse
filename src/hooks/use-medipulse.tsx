@@ -414,7 +414,7 @@ function useController(): Controller {
     (question?: string) => {
       const text = (question ?? chatInput).trim();
       if (!text) return;
-      const response = answer(text, { data, assessments, today });
+      const response = answer(text, { data, assessments, recommendations, today });
       setChatMessages((messages) =>
         [
           ...messages,
@@ -424,7 +424,7 @@ function useController(): Controller {
       );
       setChatInput("");
     },
-    [chatInput, data, assessments, today],
+    [chatInput, data, assessments, recommendations, today],
   );
   return {
     data,

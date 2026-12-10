@@ -1,54 +1,133 @@
 import { MAX_CHAT_LENGTH } from "./constants";
-import type { AppData } from "./types";
-import { assessStockout, getRedistributionRecommendations } from "./stockout";
+import { assessExpiry } from "./expiry";
+import { formatDate, formatStockCover, riskLabel } from "./format";
+import { explainRisk } from "./insights";
+import { planProcurement } from "./procurement";
+import {
+  assessStockout,
+  getRedistributionRecommendations,
+  type RedistributionRecommendation,
+  type StockoutAssessment,
+} from "./stockout";
+import type { AppData, InventoryItem } from "./types";
 
 export type AssistantContext = {
   data: AppData;
-  assessments: Map<string, ReturnType<typeof assessStockout>>;
+  assessments: Map<string, StockoutAssessment>;
+  recommendations: RedistributionRecommendation[];
   today: Date;
 };
 
 /** Sanitises and length-limits a user question. Time complexity: O(n). */
 export function sanitiseQuestion(question: string): string {
-  return question.replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, MAX_CHAT_LENGTH);
+  return question
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .trim()
+    .slice(0, MAX_CHAT_LENGTH);
 }
 
-/** Routes inventory questions through deterministic, testable logic. Time complexity: O(n). */
+function findItems(query: string, inventory: InventoryItem[]): InventoryItem[] {
+  const medicines = inventory.filter((item) =>
+    [item.name, item.genericName].some((name) => query.includes(name.toLowerCase())),
+  );
+  const centers = new Set(
+    inventory
+      .filter(
+        (item) =>
+          query.includes(item.centerName.toLowerCase()) ||
+          query.includes(item.centerId.toLowerCase()),
+      )
+      .map((item) => item.centerId),
+  );
+  const matchingMedicines = medicines.length
+    ? inventory.filter((item) =>
+        medicines.some(
+          (medicine) =>
+            medicine.genericName.toLowerCase() === item.genericName.toLowerCase() &&
+            medicine.strength.toLowerCase() === item.strength.toLowerCase(),
+        ),
+      )
+    : inventory;
+  return centers.size
+    ? matchingMedicines.filter((item) => centers.has(item.centerId))
+    : matchingMedicines;
+}
+
+function formatTransfer(recommendation: RedistributionRecommendation): string {
+  return `${recommendation.quantity} units of ${recommendation.itemName} from ${recommendation.from.centerName} to ${recommendation.to.centerName} (${recommendation.distanceKm} km, ${recommendation.transitDays} transit day${recommendation.transitDays === 1 ? "" : "s"}, ${recommendation.expiryRiskUnitsSaved} expiry-risk units saved)`;
+}
+
+function relevantTransfers(
+  items: InventoryItem[],
+  context: AssistantContext,
+): RedistributionRecommendation[] {
+  const ids = new Set(items.map((item) => item.id));
+  const recommendations =
+    context.recommendations.length > 0
+      ? context.recommendations
+      : getRedistributionRecommendations(
+          context.data.inventory,
+          context.data.safetyDays,
+          context.today,
+        );
+  return recommendations.filter(
+    (recommendation) => ids.has(recommendation.from.id) || ids.has(recommendation.to.id),
+  );
+}
+
+/** Answers inventory questions from current workspace data. Time complexity: O(n log n). */
 export function answer(question: string, context: AssistantContext): string {
   const query = sanitiseQuestion(question).toLowerCase();
   if (!query) return "Please enter a short inventory question.";
-  if (/facility a.*medicine x|medicine x.*facility a|four days|may run out/.test(query)) {
-    return "Facility A may run out of Medicine X in four days. Facility B has a surplus batch that may expire. A proposed transfer is available for authorized personnel to approve; it should preserve Facility B's reserve and remain transport-feasible.";
-  }
   if (/\b(dose|dosage|prescrib|treat|symptom|diagnos|clinical)\b/.test(query)) {
     return "I can only help with inventory operations, not clinical or prescribing advice.";
   }
-  if (/\b(transfer|redistribut|donor|surplus)\b/.test(query)) {
-    const options = getRedistributionRecommendations(context.data.inventory, context.data.safetyDays, context.today);
-    return options.length
-      ? `I found ${options.length} proposed transfer${options.length === 1 ? "" : "s"}: ${options
-          .slice(0, 3)
-          .map((entry) => `${entry.quantity} units of ${entry.itemName} from ${entry.from.centerName} to ${entry.to.centerName}`)
-          .join("; ")}.`
-      : "No feasible redistribution proposal is available.";
+
+  const items = findItems(query, context.data.inventory);
+  if (!items.length) return "I couldn't find matching inventory for that medicine or facility.";
+
+  if (/\b(procure|purchase|order|replenish|reorder)\b/.test(query)) {
+    return items
+      .map((item) => {
+        const plan = planProcurement(item, context.data.safetyDays, context.today);
+        return `${item.name} at ${item.centerName}: order ${plan.orderQuantity} units; reorder by ${formatDate(plan.reorderByDate)} (${plan.urgency}). ${plan.reason}`;
+      })
+      .join(" ");
   }
-  if (/\b(expir|batch)\b/.test(query)) {
-    const upcoming = context.data.inventory
-      .filter((item) => item.expiryDate)
-      .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))
-      .slice(0, 5);
-    return upcoming.length
-      ? `Upcoming expiry batches: ${upcoming.map((item) => `${item.name} at ${item.centerName}, batch ${item.batch}, expires ${item.expiryDate}`).join("; ")}.`
-      : "No inventory batches are recorded.";
+
+  if (/\b(expir|batch)\b/.test(query) && !/\b(run out|stockout|shortage)\b/.test(query)) {
+    return items
+      .map((item) => {
+        const assessment = assessExpiry(item, context.today);
+        return `${item.name} at ${item.centerName}, batch ${item.batch}: ${assessment.status}, ${assessment.daysToExpiry} days to expiry, ${assessment.atRiskUnits} units at risk. Recommended action: ${assessment.recommendedAction}.`;
+      })
+      .join(" ");
   }
-  if (/\b(risk|short|stockout|alert|low stock)\b/.test(query)) {
-    const risky = context.data.inventory.filter((item) => {
-      const risk = context.assessments.get(item.id)?.risk;
-      return risk === "critical" || risk === "high";
+
+  if (
+    /\b(transfer|redistribut|donor|surplus)\b/.test(query) &&
+    !/\b(run out|stockout|shortage)\b/.test(query)
+  ) {
+    const transfers = relevantTransfers(items, context);
+    return transfers.length
+      ? `Feasible transfer proposals: ${transfers.slice(0, 3).map(formatTransfer).join("; ")}.`
+      : "No feasible redistribution proposal is available for that medicine or facility.";
+  }
+
+  if (/\b(risk|short|stockout|alert|low stock|run out|cover)\b/.test(query)) {
+    const details = items.map((item) => {
+      const assessment =
+        context.assessments.get(item.id) ??
+        assessStockout(item, context.data.safetyDays, context.today);
+      const insight = explainRisk(item, assessment, context.recommendations);
+      return `${item.name} at ${item.centerName}: ${riskLabel(assessment.risk)} risk, ${formatStockCover(assessment.daysRemaining)} of cover. Cause: ${insight.cause} Recommended action: ${insight.recommendedAction}`;
     });
-    return risky.length
-      ? `High or critical items: ${risky.map((item) => `${item.name} at ${item.centerName}`).join(", ")}.`
-      : "No high or critical stock risks are recorded.";
+    const transfers = relevantTransfers(items, context);
+    const transferSummary = transfers.length
+      ? ` Transfer option: ${transfers.slice(0, 3).map(formatTransfer).join("; ")}.`
+      : "";
+    return `${details.join(" ")}${transferSummary}`;
   }
+
   return "I can answer questions about stock risk, expiry, procurement, and proposed transfers.";
 }
