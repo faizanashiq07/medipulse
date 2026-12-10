@@ -44,10 +44,15 @@ Stockout and expiry assessments are calculated once per inventory item and reuse
 - `src/components/layout/`: sidebar, topbar, and skip navigation.
 - `src/components/views/`: overview, inventory, alerts, redistribution, forecasts, expiry, procurement, and assistant screens.
 - `src/components/`: reusable inventory forms, statistics, status, empty-state, and transfer confirmation UI.
-- `src/hooks/use-medipulse.tsx`: workspace-level controller and derived views.
+- `src/hooks/use-medipulse.tsx`: thin provider/controller composition.
+- `src/hooks/use-derived-data.ts`: assessment, filtering, and forecast data.
+- `src/hooks/use-inventory-actions.ts`, `src/hooks/use-transfer-actions.ts`, and `src/hooks/use-assistant.ts`: focused workspace actions.
+- `src/hooks/medipulse-types.ts`: shared controller and view types.
 - `src/hooks/use-workspace.ts`: validated, cross-tab localStorage state and batched persistence.
 - `src/lib/`: domain logic for stockout, expiry, transport, procurement, approval, assistant, validation, dates, and formatting.
 - `src/lib/seed.ts`: local demonstration inventory, including Facility A/B/C scenarios.
+- `src/lib/test-utils.ts` and `src/lib/{stockout,expiry,transport,procurement,redistribution,assistant,approval,validation}.test.ts`: shared fixtures and focused domain tests.
+- `.github/workflows/ci.yml`: Node 20 CI checks for lint, typecheck, test coverage, and production build.
 
 ## Assistant behaviour
 
@@ -74,7 +79,9 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-## Testing
+## Testing and CI
+
+[![CI](https://github.com/faizanashiq07/medipulse/actions/workflows/ci.yml/badge.svg)](https://github.com/faizanashiq07/medipulse/actions/workflows/ci.yml)
 
 ```powershell
 npm test
@@ -84,9 +91,12 @@ npm run lint
 npm run build
 ```
 
+The CI workflow runs these checks on pushes and pull requests. Coverage is measured for `src/lib` domain logic with gates of 85% for lines, functions, and statements, and 75% for branches. The latest local run measured 97.11% lines, 100% functions, 94.90% statements, and 88.23% branches.
+
 ## Security
 
 - Next.js security headers block framing, MIME sniffing, and deny camera, microphone, and geolocation.
+- The nonce-based CSP retains `'unsafe-inline'` in `style-src` because Next.js and Tailwind require inline styles; scripts remain nonce-protected.
 - Persisted JSON is size-capped and schema-validated; invalid data falls back safely.
 - Form and chat input lengths and numeric bounds are validated.
 - Chat input is sanitised and history is capped.

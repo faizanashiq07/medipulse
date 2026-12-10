@@ -6,6 +6,7 @@ export function proxy(request: NextRequest) {
   const contentSecurityPolicy = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDevelopment ? " 'unsafe-eval'" : ""}`,
+    // Next.js and Tailwind inline styles require unsafe-inline here.
     `style-src 'self' 'nonce-${nonce}' 'unsafe-inline'`,
     "img-src 'self' data:",
     "object-src 'none'",
