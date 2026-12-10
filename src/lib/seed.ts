@@ -308,30 +308,42 @@ export const seedInventory: InventoryItem[] = (
         ["facility-b", "Facility B", "Medicine Z", "Z-002", 15, 15, 10, 3],
         ["facility-c", "Facility C", "Medicine Z", "Z-003", 120, 15, 10, 3],
       ] as Array<[string, string, string, string, number, number, number, number]>
-    ).map(([centerId, centerName, name, batch, stock, minStock, safetyStock]) => ({
-      id: `${name.toLowerCase()}-${centerId}`,
-      name,
-      genericName: name.toLowerCase(),
-      category: "Essential medicine",
-      strength: "standard",
-      batch,
-      expiryDate:
-        centerId === "facility-b" && name === "Medicine X" ? dateFromToday(20) : dateFromToday(240),
-      centerId,
-      centerName,
-      currentStock: stock,
-      minStock,
-      safetyStock,
-      avgDailyConsumption: name === "Medicine X" ? 1 : name === "Medicine Y" ? 2 : 3,
-      supplier: "Demo Medical Supply",
-      expectedDeliveryDate:
-        centerId === "facility-a" ? dateFromToday(name === "Medicine X" ? 4 : 7) : null,
-      incomingQuantity: centerId === "facility-a" ? 40 : 0,
-      history: commonHistory(
-        name === "Medicine X" ? 1 : name === "Medicine Y" ? 2 : 3,
-        [1, 1, 1, 1, 1, 1, 1, 1],
-      ),
-    })),
+    ).map(([centerId, centerName, name, batch, stock, minStock, safetyStock]) => {
+      const dailyConsumption =
+        centerId === "facility-a" && name === "Medicine X"
+          ? 1.25
+          : name === "Medicine X"
+            ? 1
+            : name === "Medicine Y"
+              ? 2
+              : 3;
+      return {
+        id: `${name.toLowerCase()}-${centerId}`,
+        name,
+        genericName: name.toLowerCase(),
+        category: "Essential medicine",
+        strength: "standard",
+        batch,
+        expiryDate:
+          centerId === "facility-b" && name === "Medicine X"
+            ? dateFromToday(20)
+            : dateFromToday(240),
+        centerId,
+        centerName,
+        currentStock: stock,
+        minStock,
+        safetyStock,
+        avgDailyConsumption: dailyConsumption,
+        supplier: "Demo Medical Supply",
+        expectedDeliveryDate:
+          centerId === "facility-a" ? dateFromToday(name === "Medicine X" ? 4 : 7) : null,
+        incomingQuantity: centerId === "facility-a" ? 40 : 0,
+        history:
+          centerId === "facility-a" && name === "Medicine X"
+            ? Array.from({ length: 8 }, () => dailyConsumption * 7)
+            : commonHistory(dailyConsumption, [1, 1, 1, 1, 1, 1, 1, 1]),
+      };
+    }),
   ] as Array<Omit<InventoryItem, "supplierLeadTimeDays">>
 ).map((item) => ({
   ...item,

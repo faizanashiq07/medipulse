@@ -357,13 +357,15 @@ describe("insights, assistant and approval", () => {
     expect(
       assessments.find((assessment, index) => inventory[index].centerName === "Facility A")
         ?.daysRemaining,
-    ).toBe(5);
-    expect(
-      proposals.some(
-        (proposal) =>
-          proposal.from.centerName === "Facility B" && proposal.to.centerName === "Facility A",
-      ),
-    ).toBe(true);
+    ).toBe(4);
+    const facilityBToA = proposals.find(
+      (proposal) =>
+        proposal.from.centerName === "Facility B" && proposal.to.centerName === "Facility A",
+    );
+    expect(facilityBToA).toBeDefined();
+    expect(facilityBToA?.distanceUnknown).toBe(false);
+    expect(facilityBToA?.distanceKm).toBeGreaterThan(0);
+    expect(facilityBToA?.transitDays).toBeGreaterThan(0);
   });
   it("recognizes the seeded Medicine Y shortage at Facility B", () => {
     const inventory = seedInventory.filter((item) => item.name === "Medicine Y");

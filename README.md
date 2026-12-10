@@ -57,11 +57,11 @@ The assistant is deterministic and rule-based; it uses current local inventory, 
 
 The seeded demo includes Facility A, B, and C:
 
-- Medicine X: 5 / 100 / 20 units respectively.
+- Medicine X: 5 / 100 / 20 units respectively; Facility A consumes 1.25 units/day, giving four days of stock cover.
 - Medicine Y: 80 / 10 / 15 units.
 - Medicine Z: 20 / 15 / 120 units.
 
-Facility A's Medicine X record predicts four-day cover and receives a scheduled delivery. Facility B has surplus Medicine X with a batch approaching expiry. The redistribution engine ranks the B donor batch, checks expiry and transit feasibility, creates a partial or full proposal, and requires approval before stock balances move.
+Facility A's Medicine X record predicts four-day cover and receives 40 units in a scheduled delivery in four days. Facility B has surplus Medicine X with a batch approaching expiry. The redistribution engine uses the seeded facility coordinates to calculate the route distance and transit time, checks expiry and transit feasibility, creates a partial or full proposal, and requires approval before stock balances move.
 
 ## Setup and Run
 
