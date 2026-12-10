@@ -7,9 +7,7 @@ export function startOfDay(date: Date): Date {
 
 /** Returns signed whole calendar days from `from` to `to`, including across DST changes. */
 export function daysBetween(from: Date, to: Date): number {
-  return Math.round(
-    (startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY_IN_MS,
-  );
+  return Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY_IN_MS);
 }
 
 /** Adds whole local calendar days without carrying a time-of-day offset. */

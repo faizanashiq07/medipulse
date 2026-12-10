@@ -143,9 +143,7 @@ export function getRedistributionRecommendations(
 ): RedistributionRecommendation[] {
   const stockoutById =
     stockoutAssessments ??
-    new Map(
-      inventory.map((item) => [item.id, assessStockout(item, safetyDays, today)] as const),
-    );
+    new Map(inventory.map((item) => [item.id, assessStockout(item, safetyDays, today)] as const));
   const expiryById =
     expiryAssessments ??
     new Map(inventory.map((item) => [item.id, assessExpiry(item, today)] as const));

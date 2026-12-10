@@ -19,12 +19,16 @@ export function approveTransfer(
     return { inventory, transfer: existing ?? null, changed: false };
   }
   const quantity = existing.quantity;
-  const receiver = inventory.find((item) => item.centerId === existing.toCenterId && item.id === existing.itemId);
+  const receiver = inventory.find(
+    (item) => item.centerId === existing.toCenterId && item.id === existing.itemId,
+  );
   const donor = receiver
-    ? inventory.find((item) =>
-        item.centerId === existing.fromCenterId &&
-        item.genericName === receiver.genericName &&
-        item.strength === receiver.strength)
+    ? inventory.find(
+        (item) =>
+          item.centerId === existing.fromCenterId &&
+          item.genericName === receiver.genericName &&
+          item.strength === receiver.strength,
+      )
     : undefined;
   if (!donor || !receiver || donor.currentStock < quantity) {
     return { inventory, transfer: existing, changed: false };

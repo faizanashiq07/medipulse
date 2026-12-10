@@ -8,12 +8,7 @@ import {
 import { assessExpiry } from "./expiry";
 import { getTransferFeasibility } from "./transport";
 import { planProcurement } from "./procurement";
-import {
-  isAppData,
-  isValidInventoryItem,
-  isValidTransfer,
-  parseAppDataJson,
-} from "./validation";
+import { isAppData, isValidInventoryItem, isValidTransfer, parseAppDataJson } from "./validation";
 import { answer, sanitiseQuestion } from "./assistant";
 import { approveTransfer, rejectTransfer } from "./approval";
 import { seedInventory } from "./seed";
@@ -173,12 +168,14 @@ describe("expiry, transport, procurement and validation", () => {
         today,
       ).reason,
     ).toMatch(/positive whole number/i);
-    expect(getTransferFeasibility(
-      medicine({ centerId: "riverside" }),
-      medicine({ id: "north", centerId: "northside", currentStock: 1000 }),
-      10,
-      today,
-    ).distanceUnknown).toBe(false);
+    expect(
+      getTransferFeasibility(
+        medicine({ centerId: "riverside" }),
+        medicine({ id: "north", centerId: "northside", currentStock: 1000 }),
+        10,
+        today,
+      ).distanceUnknown,
+    ).toBe(false);
   });
   it("uses receiver stock before the proposed transfer to check transit cover", () => {
     const donor = medicine({ centerId: "unknown-donor", expiryDate: "2027-12-01" });
@@ -357,8 +354,16 @@ describe("insights, assistant and approval", () => {
     const inventory = seedInventory.filter((item) => item.name === "Medicine X");
     const assessments = inventory.map((item) => assessStockout(item, 14, new Date()));
     const proposals = getRedistributionRecommendations(inventory, 14, new Date());
-    expect(assessments.find((assessment, index) => inventory[index].centerName === "Facility A")?.daysRemaining).toBe(5);
-    expect(proposals.some((proposal) => proposal.from.centerName === "Facility B" && proposal.to.centerName === "Facility A")).toBe(true);
+    expect(
+      assessments.find((assessment, index) => inventory[index].centerName === "Facility A")
+        ?.daysRemaining,
+    ).toBe(5);
+    expect(
+      proposals.some(
+        (proposal) =>
+          proposal.from.centerName === "Facility B" && proposal.to.centerName === "Facility A",
+      ),
+    ).toBe(true);
   });
   it("recognizes the seeded Medicine Y shortage at Facility B", () => {
     const inventory = seedInventory.filter((item) => item.name === "Medicine Y");
@@ -393,7 +398,8 @@ describe("insights, assistant and approval", () => {
       context,
     );
     const proposedQuantity = recommendations.find(
-      (proposal) => proposal.from.centerName === "Facility B" && proposal.to.centerName === "Facility A",
+      (proposal) =>
+        proposal.from.centerName === "Facility B" && proposal.to.centerName === "Facility A",
     )?.quantity;
     expect(response).toContain("Facility A");
     expect(response).toContain("Facility B");
@@ -412,15 +418,23 @@ describe("insights, assistant and approval", () => {
     };
     const context = {
       data,
-      assessments: new Map(inventory.map((item) => [item.id, assessStockout(item, 14, new Date())])),
+      assessments: new Map(
+        inventory.map((item) => [item.id, assessStockout(item, 14, new Date())]),
+      ),
       recommendations: getRedistributionRecommendations(inventory, 14, new Date()),
       today: new Date(),
     };
-    expect(answer("When does Medicine X at Facility B expire?", context)).toMatch(/days to expiry/i);
-    expect(answer("How many Medicine X units should Facility A reorder?", context)).toMatch(/reorder by/i);
+    expect(answer("When does Medicine X at Facility B expire?", context)).toMatch(
+      /days to expiry/i,
+    );
+    expect(answer("How many Medicine X units should Facility A reorder?", context)).toMatch(
+      /reorder by/i,
+    );
     expect(answer("Can Medicine X be transferred to Facility A?", context)).toMatch(/transfer/i);
     expect(answer("What is the dosage?", context)).toMatch(/not clinical/i);
-    expect(answer("What is Medicine Q stock?", context)).toMatch(/couldn't find matching inventory/i);
+    expect(answer("What is Medicine Q stock?", context)).toMatch(
+      /couldn't find matching inventory/i,
+    );
     expect(answer("Hello", context)).toMatch(/stock risk, expiry, procurement/i);
   });
   it("sanitises assistant input", () => {
@@ -482,8 +496,6 @@ describe("insights, assistant and approval", () => {
     };
     expect(rejectTransfer(transfer, [transfer], "Alex", today)?.status).toBe("rejected");
     expect(rejectTransfer(transfer, [], "Alex", today)).toBeNull();
-    expect(
-      approveTransfer([], transfer, [], "Alex", today).changed,
-    ).toBe(false);
+    expect(approveTransfer([], transfer, [], "Alex", today).changed).toBe(false);
   });
 });

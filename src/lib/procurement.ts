@@ -30,10 +30,7 @@ export function planProcurement(
     item.expectedDeliveryDate !== null &&
     daysBetween(today, new Date(`${item.expectedDeliveryDate}T00:00:00`)) >= 0;
   const usableIncomingQuantity = deliveryIsUsable ? item.incomingQuantity : 0;
-  const orderQuantity = Math.max(
-    0,
-    Math.ceil(target - item.currentStock - usableIncomingQuantity),
-  );
+  const orderQuantity = Math.max(0, Math.ceil(target - item.currentStock - usableIncomingQuantity));
   let urgency: ProcurementPlan["urgency"] = "routine";
   if (reorderOffset <= 0) urgency = "today";
   else if (reorderOffset <= leadTimeDays) urgency = "urgent";

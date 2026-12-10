@@ -3,9 +3,12 @@ import type { RiskLevel } from "./types";
 /** Formats a date for display. Time complexity: O(1). */
 export function formatDate(value: string | Date | null): string {
   if (!value) return "Not scheduled";
-  const date = value instanceof Date ? value : new Date(value.includes("T") ? value : `${value}T00:00:00`);
+  const date =
+    value instanceof Date ? value : new Date(value.includes("T") ? value : `${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return "Date unavailable";
-  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(date);
+  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(
+    date,
+  );
 }
 
 /** Capitalizes a risk label. Time complexity: O(1). */

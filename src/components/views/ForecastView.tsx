@@ -73,7 +73,6 @@ function ForecastView() {
                     seasonalAdjustment: Number(event.target.value),
                   }))
                 }
-
               />
               <span>+35%</span>
             </div>

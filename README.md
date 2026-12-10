@@ -32,23 +32,26 @@ Stockout and expiry assessments are calculated once per inventory item and reuse
 
 | Feature | Implementation |
 |---|---|
-| Predictive stockout intelligence | `src/lib/stockout.ts` |
-| Medicine expiry intelligence | `src/lib/expiry.ts` |
-| Smart redistribution | `src/lib/stockout.ts`, `src/lib/transport.ts` |
-| Intelligent procurement planning | `src/lib/procurement.ts` |
-| AI decision intelligence | `src/lib/insights.ts`, `src/lib/assistant.ts` |
+| Predictive stockout intelligence | `src/lib/stockout.ts`; `src/components/views/OverviewView.tsx`, `src/components/views/AlertsView.tsx` |
+| Medicine expiry intelligence | `src/lib/expiry.ts`; `src/components/views/ExpiryView.tsx` |
+| Smart redistribution | `src/lib/stockout.ts`, `src/lib/transport.ts`; `src/components/views/RedistributionView.tsx` |
+| Procurement planning | `src/lib/procurement.ts`; `src/components/views/ProcurementView.tsx` |
+| Operational decision assistant | `src/lib/assistant.ts`, `src/lib/insights.ts`; `src/components/views/AssistantView.tsx` |
 
 ## Architecture
 
-- `src/app/`: Next.js routes, layout, and global styles.
-- `src/components/medipulse-app.tsx`: workspace UI and state actions.
-- `src/lib/stockout.ts`: stockout and redistribution logic.
-- `src/lib/expiry.ts`: FEFO expiry analysis.
-- `src/lib/transport.ts`: distance and transfer feasibility.
-- `src/lib/procurement.ts`: reorder dates and quantities.
-- `src/lib/approval.ts`: one-time transfer approval/rejection.
-- `src/lib/validation.ts`: persisted data validation.
-- `src/lib/seed.ts`: local demo data.
+- `src/app/`: Next.js routes and global styles; `src/proxy.ts` provides per-request nonce CSP.
+- `src/components/layout/`: sidebar, topbar, and skip navigation.
+- `src/components/views/`: overview, inventory, alerts, redistribution, forecasts, expiry, procurement, and assistant screens.
+- `src/components/`: reusable inventory forms, statistics, status, empty-state, and transfer confirmation UI.
+- `src/hooks/use-medipulse.tsx`: workspace-level controller and derived views.
+- `src/hooks/use-workspace.ts`: validated, cross-tab localStorage state and batched persistence.
+- `src/lib/`: domain logic for stockout, expiry, transport, procurement, approval, assistant, validation, dates, and formatting.
+- `src/lib/seed.ts`: local demonstration inventory, including Facility A/B/C scenarios.
+
+## Assistant behaviour
+
+The assistant is deterministic and rule-based; it uses current local inventory, stockout/expiry assessments, procurement plans, and feasible transfer proposals. It does not call an external AI service and does not provide clinical or prescribing advice.
 
 ## Realistic Example Walkthrough
 

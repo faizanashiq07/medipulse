@@ -81,8 +81,5 @@ export function getTransferFeasibility(
     tripsRequired > 1
       ? ` The quantity requires ${tripsRequired} trips of at most ${PER_TRIP_CAPACITY} units each.`
       : "";
-  return result(
-    true,
-    `Donor expiry, receiver cover, and transport are compatible.${tripNote}`,
-  );
+  return result(true, `Donor expiry, receiver cover, and transport are compatible.${tripNote}`);
 }

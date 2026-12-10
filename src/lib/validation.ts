@@ -34,7 +34,8 @@ export function isValidInventoryItem(value: unknown): value is InventoryItem {
     !text(item.centerId, LIMITS.centerId) ||
     !text(item.centerName, LIMITS.centerName) ||
     !text(item.supplier, LIMITS.supplier)
-  ) return false;
+  )
+    return false;
   if (
     !number(item.currentStock, LIMITS.maxStock) ||
     !number(item.minStock, LIMITS.maxStock) ||
@@ -42,24 +43,34 @@ export function isValidInventoryItem(value: unknown): value is InventoryItem {
     !number(item.incomingQuantity, LIMITS.maxStock) ||
     !number(item.avgDailyConsumption, LIMITS.maxConsumption) ||
     !number(item.supplierLeadTimeDays, LIMITS.maxLeadTime)
-  ) return false;
+  )
+    return false;
   if (
     !Number.isInteger(item.currentStock) ||
     !Number.isInteger(item.minStock) ||
     !Number.isInteger(item.safetyStock) ||
     !Number.isInteger(item.incomingQuantity)
-  ) return false;
+  )
+    return false;
   const expiryYear = Number(item.expiryDate?.slice(0, 4));
   const expiryDate = item.expiryDate ? new Date(`${item.expiryDate}T00:00:00`) : null;
-  if (!expiryDate || Number.isNaN(expiryDate.getTime()) || expiryYear < 2000 || expiryYear > new Date().getFullYear() + 15) return false;
+  if (
+    !expiryDate ||
+    Number.isNaN(expiryDate.getTime()) ||
+    expiryYear < 2000 ||
+    expiryYear > new Date().getFullYear() + 15
+  )
+    return false;
   if (item.expectedDeliveryDate !== null) {
     if (typeof item.expectedDeliveryDate !== "string") return false;
     const deliveryDate = new Date(`${item.expectedDeliveryDate}T00:00:00`);
     if (Number.isNaN(deliveryDate.getTime())) return false;
   }
-  return Array.isArray(item.history) &&
+  return (
+    Array.isArray(item.history) &&
     item.history.length <= 365 &&
-    item.history.every((entry) => number(entry, LIMITS.maxConsumption * 7));
+    item.history.every((entry) => number(entry, LIMITS.maxConsumption * 7))
+  );
 }
 
 /** Validates the complete persisted workspace. Time complexity: O(n + h). */
@@ -68,13 +79,18 @@ export function isAppData(value: unknown): value is AppData {
   const data = value as Partial<AppData>;
   if (!Array.isArray(data.inventory) || data.inventory.length > MAX_INVENTORY_RECORDS) return false;
   if (!data.inventory.every(isValidInventoryItem)) return false;
-  if (!Array.isArray(data.alerts) || !data.alerts.every((alert) =>
-    alert &&
-    typeof alert.id === "string" &&
-    typeof alert.itemId === "string" &&
-    ["open", "acknowledged", "resolved"].includes(alert.status) &&
-    typeof alert.createdAt === "string",
-  )) return false;
+  if (
+    !Array.isArray(data.alerts) ||
+    !data.alerts.every(
+      (alert) =>
+        alert &&
+        typeof alert.id === "string" &&
+        typeof alert.itemId === "string" &&
+        ["open", "acknowledged", "resolved"].includes(alert.status) &&
+        typeof alert.createdAt === "string",
+    )
+  )
+    return false;
   if (!Array.isArray(data.transfers) || !data.transfers.every(isValidTransfer)) return false;
   return (
     typeof data.safetyDays === "number" &&

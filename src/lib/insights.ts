@@ -19,9 +19,10 @@ export function explainRisk(
   return {
     cause: assessment.reason,
     affectedFacilities: Array.from(
-      new Set(
-        [item.centerName, ...related.flatMap((entry) => [entry.from.centerName, entry.to.centerName])],
-      ),
+      new Set([
+        item.centerName,
+        ...related.flatMap((entry) => [entry.from.centerName, entry.to.centerName]),
+      ]),
     ),
     recommendedAction: related.length
       ? `Consider proposed transfer: ${related

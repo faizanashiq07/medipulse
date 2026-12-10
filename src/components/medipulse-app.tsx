@@ -2,13 +2,13 @@
 
 import { useEffect } from "react";
 import dynamic from "next/dynamic";
-import { CircleAlert, HeartPulse, Plus, X } from "lucide-react";
+import { HeartPulse } from "lucide-react";
 import { useMedipulse, MedipulseProvider } from "@/hooks/use-medipulse";
-import { navigation } from "@/components/navigation";
 import SkipLink from "@/components/layout/SkipLink";
 import Sidebar from "@/components/layout/Sidebar";
 import Topbar from "@/components/layout/Topbar";
 import InventoryForm from "@/components/InventoryForm";
+import WorkspacePageHeading from "@/components/WorkspacePageHeading";
 import TransferProposalDialog from "@/components/TransferProposalDialog";
 import InventoryView from "@/components/views/InventoryView";
 import AlertsView from "@/components/views/AlertsView";
@@ -17,7 +17,9 @@ import ExpiryView from "@/components/views/ExpiryView";
 import ProcurementView from "@/components/views/ProcurementView";
 import AssistantView from "@/components/views/AssistantView";
 
-const ChartLoading = () => <div className="surface-card chart-loading" aria-label="Loading chart" />;
+const ChartLoading = () => (
+  <div className="surface-card chart-loading" aria-label="Loading chart" />
+);
 const OverviewView = dynamic(() => import("@/components/views/OverviewView"), {
   ssr: false,
   loading: ChartLoading,
@@ -26,17 +28,6 @@ const ForecastView = dynamic(() => import("@/components/views/ForecastView"), {
   ssr: false,
   loading: ChartLoading,
 });
-
-const descriptions = {
-  overview: "Here’s what’s happening across your healthcare network today.",
-  inventory: "Track on-hand stock, monitor expiry dates, and manage replenishment.",
-  alerts: "Clear, actionable early warnings based on your current inventory.",
-  redistribution: "Safely rebalance medicines across your healthcare network.",
-  forecast: "Understand demand patterns and plan ahead with transparent estimates.",
-  expiry: "Find batches at risk and reduce medicine wastage.",
-  procurement: "Plan order dates and quantities around demand and supplier lead time.",
-  assistant: "Ask questions about stock, expiry, procurement, and proposed transfers.",
-};
 
 function WorkspaceContent() {
   const {
@@ -58,14 +49,6 @@ function WorkspaceContent() {
     setPendingDecision,
     confirmDecision,
   } = useMedipulse();
-  const currentNav = navigation.find((entry) => entry.id === view)!;
-  const greeting =
-    today.getHours() < 12
-      ? "Good morning"
-      : today.getHours() < 18
-        ? "Good afternoon"
-        : "Good evening";
-
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 3800);
@@ -93,49 +76,15 @@ function WorkspaceContent() {
       <main id="main-content" tabIndex={-1} className="main-panel">
         <Topbar />
         <div className="page-content">
-          <div className="page-heading">
-            <div>
-              <div className="page-kicker">
-                <span className="live-dot" /> LIVE INVENTORY SNAPSHOT
-                <span className="kicker-divider">·</span> {centers.length} CENTRES
-              </div>
-              <h1>
-                {view === "overview" ? `${greeting}, Alex` : currentNav.label}
-                <span className="heading-period">.</span>
-              </h1>
-              <p>{descriptions[view]}</p>
-            </div>
-            <div className="heading-actions">
-              <span className="sync-status">
-                <span className="live-dot" />
-                Saved locally
-              </span>
-              {view === "inventory" && (
-                <button className="button button-primary" onClick={() => openForm()}>
-                  <Plus size={17} />
-                  Add medicine
-                </button>
-              )}
-            </div>
-          </div>
-          {(storageError || toast) && (
-            <div
-              className={`notice-banner ${storageError ? "notice-error" : ""}`}
-              role={storageError ? "alert" : "status"}
-            >
-              <CircleAlert size={15} />
-              <span>{storageError || toast}</span>
-              {storageError && (
-                <button
-                  className="icon-button"
-                  aria-label="Dismiss storage warning"
-                  onClick={() => setStorageError("")}
-                >
-                  <X size={15} />
-                </button>
-              )}
-            </div>
-          )}
+          <WorkspacePageHeading
+            view={view}
+            centersCount={centers.length}
+            today={today}
+            storageError={storageError}
+            toast={toast}
+            onAddMedicine={() => openForm()}
+            onDismissStorageError={() => setStorageError("")}
+          />
           {view === "overview" && <OverviewView />}
           {view === "inventory" && <InventoryView />}
           {view === "alerts" && <AlertsView />}

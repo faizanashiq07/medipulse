@@ -22,13 +22,7 @@ import {
   type StockoutAssessment,
 } from "@/lib/stockout";
 import { RISK_RANK, WEEKLY_TREND_RATE } from "@/lib/constants";
-import type {
-  AlertRecord,
-  AlertStatus,
-  AppData,
-  InventoryItem,
-  TransferRecord,
-} from "@/lib/types";
+import type { AlertRecord, AlertStatus, AppData, InventoryItem, TransferRecord } from "@/lib/types";
 import { useWorkspace } from "./use-workspace";
 
 export type AppView =

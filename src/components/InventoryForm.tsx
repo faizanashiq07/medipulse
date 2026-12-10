@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Check, X } from "lucide-react";
 import { getAverageDailyConsumption } from "@/lib/stockout";
 import type { InventoryItem } from "@/lib/types";
+import InventoryFormFields, { type MedicineFormValues } from "@/components/InventoryFormFields";
 
 type Props = {
   item: InventoryItem | null;
@@ -21,7 +22,7 @@ export default function InventoryForm({ item, inventory, onSave, onClose }: Prop
     new Map(inventory.map((entry) => [entry.centerId, entry.centerName])).entries(),
   );
   const [error, setError] = useState("");
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<MedicineFormValues>({
     name: item?.name ?? "",
     category: item?.category ?? "Antibiotic",
     strength: item?.strength ?? "",
@@ -113,23 +114,6 @@ export default function InventoryForm({ item, inventory, onSave, onClose }: Prop
     });
   }
 
-  const field = (key: keyof typeof form, label: string, type = "text", required = true) => (
-    <label className="field">
-      <span>
-        {label}
-        {required && <i> *</i>}
-      </span>
-      <input
-        type={type}
-        value={form[key]}
-        onChange={(event) => update(key, event.target.value)}
-        required={required}
-        min={type === "number" ? "0" : undefined}
-        step={type === "number" ? "1" : undefined}
-      />
-    </label>
-  );
-
   return (
     <div
       className="modal-backdrop"
@@ -151,52 +135,7 @@ export default function InventoryForm({ item, inventory, onSave, onClose }: Prop
           </button>
         </div>
         <form className="medicine-form" onSubmit={submit}>
-          <div className="form-grid">
-            {field("name", "Medicine name")}
-            <label className="field">
-              <span>Category *</span>
-              <select
-                value={form.category}
-                onChange={(event) => update("category", event.target.value)}
-              >
-                {[
-                  "Antibiotic",
-                  "Analgesic",
-                  "Diabetes care",
-                  "Respiratory",
-                  "Rehydration",
-                  "Supplement",
-                  "Other",
-                ].map((category) => (
-                  <option key={category}>{category}</option>
-                ))}
-              </select>
-            </label>
-            {field("strength", "Strength")}
-            {field("batch", "Batch number")}
-            {field("expiryDate", "Expiry date", "date")}
-            <label className="field">
-              <span>Healthcare centre *</span>
-              <select
-                value={form.centerId}
-                onChange={(event) => update("centerId", event.target.value)}
-              >
-                {centers.map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {field("currentStock", "Current stock", "number")}
-            {field("minStock", "Minimum stock", "number")}
-            {field("safetyStock", "Safety reserve", "number")}
-            {field("avgDailyConsumption", "Avg. daily use", "number")}
-            {field("supplier", "Supplier")}
-            {field("supplierLeadTimeDays", "Supplier lead time (days)", "number")}
-            {field("expectedDeliveryDate", "Expected delivery", "date", false)}
-            {field("incomingQuantity", "Incoming quantity", "number", false)}
-          </div>
+          <InventoryFormFields form={form} centers={centers} update={update} />
           {error && (
             <p className="form-error" role="alert">
               {error}
