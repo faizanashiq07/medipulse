@@ -1,5 +1,5 @@
 import { SUPPLY_DAYS_TARGET } from "./constants";
-import { addCalendarDays } from "./dates";
+import { addCalendarDays, daysBetween, toDateOnly } from "./dates";
 import type { InventoryItem } from "./types";
 import { getAverageDailyConsumption } from "./consumption";
 
@@ -26,14 +26,21 @@ export function planProcurement(
     : 365;
   const reorderDate = addCalendarDays(today, Math.floor(reorderOffset));
   const target = Math.max(item.minStock, item.safetyStock, dailyUse * SUPPLY_DAYS_TARGET);
-  const orderQuantity = Math.max(0, Math.ceil(target - item.currentStock - item.incomingQuantity));
+  const deliveryIsUsable =
+    item.expectedDeliveryDate !== null &&
+    daysBetween(today, new Date(`${item.expectedDeliveryDate}T00:00:00`)) >= 0;
+  const usableIncomingQuantity = deliveryIsUsable ? item.incomingQuantity : 0;
+  const orderQuantity = Math.max(
+    0,
+    Math.ceil(target - item.currentStock - usableIncomingQuantity),
+  );
   let urgency: ProcurementPlan["urgency"] = "routine";
   if (reorderOffset <= 0) urgency = "today";
   else if (reorderOffset <= leadTimeDays) urgency = "urgent";
   else if (reorderOffset <= leadTimeDays + bufferDays) urgency = "planned";
 
   return {
-    reorderByDate: reorderDate.toISOString().slice(0, 10),
+    reorderByDate: toDateOnly(reorderDate),
     orderQuantity,
     leadTimeDays,
     urgency,

@@ -39,6 +39,7 @@ function findItems(query: string, inventory: InventoryItem[]): InventoryItem[] {
       )
       .map((item) => item.centerId),
   );
+  if (!medicines.length && /\bmedicine\s+[\w-]+\b/.test(query)) return [];
   const matchingMedicines = medicines.length
     ? inventory.filter((item) =>
         medicines.some(
@@ -98,7 +99,7 @@ export function answer(question: string, context: AssistantContext): string {
       .join(" ");
   }
 
-  if (/\b(expir|batch)\b/.test(query) && !/\b(run out|stockout|shortage)\b/.test(query)) {
+  if (/\b(expir\w*|batch)\b/.test(query) && !/\b(run out|stockout|shortage)\b/.test(query)) {
     return items
       .map((item) => {
         const assessment = assessExpiry(item, context.today);
@@ -117,7 +118,7 @@ export function answer(question: string, context: AssistantContext): string {
       : "No feasible redistribution proposal is available for that medicine or facility.";
   }
 
-  if (/\b(risk|short|stockout|alert|low stock|run out|cover)\b/.test(query)) {
+  if (/\b(risk|short|stock|stockout|alert|run out|cover)\b/.test(query)) {
     const details = items.map((item) => {
       const assessment =
         context.assessments.get(item.id) ??
