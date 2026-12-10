@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -33,7 +34,7 @@ import EmptyState from "@/components/EmptyState";
 import StatCard from "@/components/StatCard";
 import StatusBadge from "@/components/StatusBadge";
 
-export default function OverviewView() {
+function OverviewView() {
   const {
     data,
     centers,
@@ -269,3 +270,5 @@ export default function OverviewView() {
     </>
   );
 }
+
+export default memo(OverviewView);

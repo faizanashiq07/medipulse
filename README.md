@@ -24,6 +24,10 @@ flowchart LR
 
 The system uses FEFO expiry reasoning, stock cover, supplier lead time, a safety buffer, distance/transit estimates, and per-trip capacity. It records transfers as proposals; stock balances change only after approval.
 
+## Efficiency
+
+Stockout and expiry assessments are calculated once per inventory item and reused for redistribution. Inventory search uses React's deferred value to keep typing responsive, while local changes are persisted in a short debounced batch and flushed when the page is hidden. Overview and forecast chart views are dynamically loaded so the charting library is not part of the initial view bundle.
+
 ## Five Core Features
 
 | Feature | Implementation |

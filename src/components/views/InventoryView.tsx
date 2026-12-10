@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { ChevronDown, Filter, MapPin, Pill, Search, Settings2, X } from "lucide-react";
 import { useMedipulse } from "@/hooks/use-medipulse";
 import { formatDailyUse, formatDate, formatStockCover } from "@/lib/format";
@@ -13,7 +14,7 @@ function stockPercent(stock: number, minimum: number): number {
   return Math.min(100, Math.round((stock / Math.max(minimum * 2, 1)) * 100));
 }
 
-export default function InventoryView() {
+function InventoryView() {
   const {
     data,
     centers,
@@ -206,3 +207,5 @@ export default function InventoryView() {
     </section>
   );
 }
+
+export default memo(InventoryView);

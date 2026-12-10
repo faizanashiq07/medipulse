@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   ArrowLeftRight,
   ArrowRight,
@@ -12,7 +13,7 @@ import { useMedipulse } from "@/hooks/use-medipulse";
 import { formatDate } from "@/lib/format";
 import EmptyState from "@/components/EmptyState";
 
-export default function RedistributionView() {
+function RedistributionView() {
   const { recommendations, data, proposeTransfer, setPendingDecision } = useMedipulse();
   return (
     <>
@@ -165,3 +166,5 @@ export default function RedistributionView() {
     </>
   );
 }
+
+export default memo(RedistributionView);

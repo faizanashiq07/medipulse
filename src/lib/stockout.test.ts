@@ -94,7 +94,7 @@ describe("stockout", () => {
     const [recommendation] = getRedistributionRecommendations([donor, receiver], 14, today);
     expect(recommendation).toBeDefined();
     expect(recommendation.quantity).toBeLessThanOrEqual(10);
-    const applied = applyRedistributionTransfer([donor, receiver], recommendation.id, 14, today);
+    const applied = applyRedistributionTransfer([donor, receiver], recommendation);
     expect(applied?.inventory.find((item) => item.id === "donor")?.currentStock).toBe(160);
   });
 });

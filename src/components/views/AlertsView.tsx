@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   AlertTriangle,
   CalendarDays,
@@ -19,7 +20,7 @@ import { explainRisk } from "@/lib/insights";
 import EmptyState from "@/components/EmptyState";
 import StatusBadge from "@/components/StatusBadge";
 
-export default function AlertsView() {
+function AlertsView() {
   const {
     activeAlerts,
     recommendations,
@@ -198,3 +199,5 @@ export default function AlertsView() {
     </>
   );
 }
+
+export default memo(AlertsView);

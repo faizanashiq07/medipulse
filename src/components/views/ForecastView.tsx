@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Activity, Boxes, ChevronDown, Lightbulb, Pill, TrendingUp } from "lucide-react";
 import {
   CartesianGrid,
@@ -16,7 +17,7 @@ import { getAverageDailyConsumption } from "@/lib/stockout";
 import EmptyState from "@/components/EmptyState";
 import StatCard from "@/components/StatCard";
 
-export default function ForecastView() {
+function ForecastView() {
   const {
     data,
     setData,
@@ -72,6 +73,7 @@ export default function ForecastView() {
                     seasonalAdjustment: Number(event.target.value),
                   }))
                 }
+
               />
               <span>+35%</span>
             </div>
@@ -189,3 +191,5 @@ export default function ForecastView() {
     </>
   );
 }
+
+export default memo(ForecastView);

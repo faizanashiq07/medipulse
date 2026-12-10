@@ -1,10 +1,11 @@
 "use client";
 
+import { memo } from "react";
 import { useMedipulse } from "@/hooks/use-medipulse";
 import { formatDate } from "@/lib/format";
 import { planProcurement } from "@/lib/procurement";
 
-export default function ProcurementView() {
+function ProcurementView() {
   const { data, today } = useMedipulse();
   const plans = data.inventory
     .map((item) => ({ item, plan: planProcurement(item, data.safetyDays, today) }))
@@ -44,3 +45,5 @@ export default function ProcurementView() {
     </section>
   );
 }
+
+export default memo(ProcurementView);

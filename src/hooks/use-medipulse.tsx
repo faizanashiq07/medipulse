@@ -7,6 +7,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useDeferredValue,
   type ReactNode,
 } from "react";
 import { assessExpiry } from "@/lib/expiry";
@@ -131,6 +132,7 @@ function useController(): Controller {
   const [today, setToday] = useState(FALLBACK_DATE);
   const [toast, setToast] = useState("");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [inventoryFilter, setInventoryFilter] = useState("all");
   const [centerFilter, setCenterFilter] = useState("all");
   const [sortBy, setSortBy] = useState("risk");
@@ -179,8 +181,15 @@ function useController(): Controller {
     [allWarnings],
   );
   const recommendations = useMemo(
-    () => getRedistributionRecommendations(data.inventory, data.safetyDays, today),
-    [data.inventory, data.safetyDays, today],
+    () =>
+      getRedistributionRecommendations(
+        data.inventory,
+        data.safetyDays,
+        today,
+        assessments,
+        expiryAssessments,
+      ),
+    [data.inventory, data.safetyDays, today, assessments, expiryAssessments],
   );
   const criticalCount = activeAlerts.filter(
     ({ assessment }) => assessment.risk === "critical",
@@ -222,7 +231,7 @@ function useController(): Controller {
     () =>
       data.inventory
         .filter((item) => {
-          const query = search.trim().toLowerCase();
+          const query = deferredSearch.trim().toLowerCase();
           const matchesQuery =
             !query ||
             [
@@ -245,7 +254,7 @@ function useController(): Controller {
           if (sortBy === "expiry") return a.expiryDate.localeCompare(b.expiryDate);
           return RISK_RANK[assessments.get(a.id)!.risk] - RISK_RANK[assessments.get(b.id)!.risk];
         }),
-    [data.inventory, search, inventoryFilter, centerFilter, sortBy, assessments],
+    [data.inventory, deferredSearch, inventoryFilter, centerFilter, sortBy, assessments],
   );
   const filteredAlerts = allWarnings.filter(({ assessment, record }) => {
     const status = record?.status ?? "open";

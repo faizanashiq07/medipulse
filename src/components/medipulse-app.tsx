@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import dynamic from "next/dynamic";
 import { CircleAlert, HeartPulse, Plus, X } from "lucide-react";
 import { useMedipulse, MedipulseProvider } from "@/hooks/use-medipulse";
 import { navigation } from "@/components/navigation";
@@ -9,14 +10,22 @@ import Sidebar from "@/components/layout/Sidebar";
 import Topbar from "@/components/layout/Topbar";
 import InventoryForm from "@/components/InventoryForm";
 import TransferProposalDialog from "@/components/TransferProposalDialog";
-import OverviewView from "@/components/views/OverviewView";
 import InventoryView from "@/components/views/InventoryView";
 import AlertsView from "@/components/views/AlertsView";
 import RedistributionView from "@/components/views/RedistributionView";
-import ForecastView from "@/components/views/ForecastView";
 import ExpiryView from "@/components/views/ExpiryView";
 import ProcurementView from "@/components/views/ProcurementView";
 import AssistantView from "@/components/views/AssistantView";
+
+const ChartLoading = () => <div className="surface-card chart-loading" aria-label="Loading chart" />;
+const OverviewView = dynamic(() => import("@/components/views/OverviewView"), {
+  ssr: false,
+  loading: ChartLoading,
+});
+const ForecastView = dynamic(() => import("@/components/views/ForecastView"), {
+  ssr: false,
+  loading: ChartLoading,
+});
 
 const descriptions = {
   overview: "Here’s what’s happening across your healthcare network today.",

@@ -133,11 +133,22 @@ export function assessStockout(
   };
 }
 
+/** Builds ranked transfers in O(n log n + r*d), with assessments precomputed once per item. */
 export function getRedistributionRecommendations(
   inventory: InventoryItem[],
   safetyDays: number,
   today = new Date(),
+  stockoutAssessments?: Map<string, StockoutAssessment>,
+  expiryAssessments?: Map<string, ReturnType<typeof assessExpiry>>,
 ): RedistributionRecommendation[] {
+  const stockoutById =
+    stockoutAssessments ??
+    new Map(
+      inventory.map((item) => [item.id, assessStockout(item, safetyDays, today)] as const),
+    );
+  const expiryById =
+    expiryAssessments ??
+    new Map(inventory.map((item) => [item.id, assessExpiry(item, today)] as const));
   const recommendations: RedistributionRecommendation[] = [];
   const targetDays = Math.max(REDISTRIBUTION_TARGET_DAYS, safetyDays * 2);
   const medicines = new Map<string, InventoryItem[]>();
@@ -154,19 +165,18 @@ export function getRedistributionRecommendations(
       .map((item) => ({
         item,
         surplus: Math.max(0, item.currentStock - Math.max(item.minStock, item.safetyStock)),
+        expiry: expiryById.get(item.id)!,
       }))
       .filter(({ surplus }) => surplus > 0)
       .sort((a, b) => {
-        const aExpiry = assessExpiry(a.item, today);
-        const bExpiry = assessExpiry(b.item, today);
-        if (aExpiry.atRiskUnits !== bExpiry.atRiskUnits) {
-          return bExpiry.atRiskUnits - aExpiry.atRiskUnits;
+        if (a.expiry.atRiskUnits !== b.expiry.atRiskUnits) {
+          return b.expiry.atRiskUnits - a.expiry.atRiskUnits;
         }
         return b.surplus - a.surplus;
       });
     const receivers = matching
       .map((item) => {
-        const assessment = assessStockout(item, safetyDays, today);
+        const assessment = stockoutById.get(item.id)!;
         const usableIncomingQuantity =
           item.expectedDeliveryDate && !assessment.deliveryOverdue ? item.incomingQuantity : 0;
         const target = Math.ceil(item.minStock + getAverageDailyConsumption(item) * targetDays);
@@ -187,7 +197,7 @@ export function getRedistributionRecommendations(
         }
         const quantity = Math.min(donor.surplus, receiver.deficit);
         if (quantity <= 0) continue;
-        const expiry = assessExpiry(donor.item, today);
+        const expiry = donor.expiry;
         const feasibility = getTransferFeasibility(donor.item, receiver.item, quantity, today);
         if (!feasibility.feasible) continue;
         const reserve = Math.max(donor.item.minStock, donor.item.safetyStock);
@@ -228,17 +238,11 @@ export function getRedistributionRecommendations(
   return recommendations;
 }
 
+/** Applies a previously calculated proposal in O(n), without rebuilding recommendations. */
 export function applyRedistributionTransfer(
   inventory: InventoryItem[],
-  recommendationId: string,
-  safetyDays: number,
-  today = new Date(),
+  recommendation: RedistributionRecommendation,
 ) {
-  const recommendation = getRedistributionRecommendations(inventory, safetyDays, today).find(
-    (entry) => entry.id === recommendationId,
-  );
-  if (!recommendation) return null;
-
   const donor = inventory.find((item) => item.id === recommendation.from.id);
   const receiver = inventory.find((item) => item.id === recommendation.to.id);
   if (

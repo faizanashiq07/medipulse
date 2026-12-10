@@ -1,11 +1,12 @@
 "use client";
 
+import { memo } from "react";
 import { ShieldCheck } from "lucide-react";
 import { useMedipulse } from "@/hooks/use-medipulse";
 import { formatDate } from "@/lib/format";
 import EmptyState from "@/components/EmptyState";
 
-export default function ExpiryView() {
+function ExpiryView() {
   const { data, expiryAssessments } = useMedipulse();
   const expiring = data.inventory
     .map((item) => ({ item, assessment: expiryAssessments.get(item.id)! }))
@@ -59,3 +60,5 @@ export default function ExpiryView() {
     </section>
   );
 }
+
+export default memo(ExpiryView);

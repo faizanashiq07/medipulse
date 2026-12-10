@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   ArrowUpRight,
   CircleAlert,
@@ -18,7 +19,7 @@ const suggestedQuestions = [
   "Amoxicillin at Riverside",
 ];
 
-export default function AssistantView() {
+function AssistantView() {
   const { chatMessages, chatInput, setChatInput, sendQuestion } = useMedipulse();
   return (
     <section className="assistant-layout">
@@ -108,3 +109,5 @@ export default function AssistantView() {
     </section>
   );
 }
+
+export default memo(AssistantView);

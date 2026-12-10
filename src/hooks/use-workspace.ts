@@ -19,6 +19,38 @@ const serverSnapshot: Snapshot = { data: initialData, error: "" };
 let snapshot = serverSnapshot;
 let loaded = false;
 const listeners = new Set<() => void>();
+let persistenceTimer: number | null = null;
+let pendingWrite: AppData | null = null;
+
+function flushPendingWrite(): void {
+  if (typeof window === "undefined" || !pendingWrite) return;
+  if (persistenceTimer !== null) window.clearTimeout(persistenceTimer);
+  persistenceTimer = null;
+  const dataToPersist = pendingWrite;
+  pendingWrite = null;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToPersist));
+    if (snapshot.error.startsWith("Changes are not being saved")) {
+      snapshot = { ...snapshot, error: "" };
+      notify();
+    }
+  } catch (error) {
+    snapshot = {
+      ...snapshot,
+      error:
+        error instanceof Error
+          ? `Changes are not being saved on this device: ${error.message}`
+          : "Changes are not being saved on this device.",
+    };
+    notify();
+  }
+}
+
+function schedulePersistence(data: AppData): void {
+  pendingWrite = data;
+  if (persistenceTimer !== null) window.clearTimeout(persistenceTimer);
+  persistenceTimer = window.setTimeout(flushPendingWrite, 150);
+}
 
 function notify(): void {
   listeners.forEach((listener) => listener());
@@ -61,6 +93,7 @@ function subscribe(listener: () => void): () => void {
       loadFromBrowser();
       notify();
     });
+    window.addEventListener("pagehide", flushPendingWrite);
   }
   return () => listeners.delete(listener);
 }
@@ -71,17 +104,7 @@ export function useWorkspace() {
   const setData = useCallback((update: AppData | ((previous: AppData) => AppData)) => {
     const next = typeof update === "function" ? update(snapshot.data) : update;
     snapshot = { data: next, error: "" };
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch (error) {
-      snapshot = {
-        data: next,
-        error:
-          error instanceof Error
-            ? `Changes are not being saved on this device: ${error.message}`
-            : "Changes are not being saved on this device.",
-      };
-    }
+    schedulePersistence(next);
     loaded = true;
     notify();
   }, []);
