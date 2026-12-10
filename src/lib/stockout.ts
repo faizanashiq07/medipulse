@@ -1,9 +1,11 @@
 import type { InventoryItem, RiskLevel } from "./types";
+import { getAverageDailyConsumption } from "./consumption";
+import { addCalendarDays, daysBetween, startOfDay } from "./dates";
 import { assessExpiry } from "./expiry";
 import { getTransferFeasibility } from "./transport";
 import { CRITICAL_DAYS_THRESHOLD, RISK_RANK, REDISTRIBUTION_TARGET_DAYS } from "./constants";
 
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
+export { getAverageDailyConsumption } from "./consumption";
 
 export type StockoutAssessment = {
   risk: RiskLevel;
@@ -30,31 +32,10 @@ export type RedistributionRecommendation = {
   expiryRiskUnitsSaved: number;
   distanceKm: number;
   transitDays: number;
+  distanceUnknown: boolean;
+  tripsRequired: number;
+  feasibilityReason: string;
 };
-
-export function getAverageDailyConsumption(item: InventoryItem): number {
-  const validHistory = item.history.filter(
-    (weeklyTotal) => Number.isFinite(weeklyTotal) && weeklyTotal >= 0,
-  );
-  const historicalMean =
-    validHistory.length > 0
-      ? validHistory.reduce((total, weeklyTotal) => total + weeklyTotal, 0) /
-        validHistory.length /
-        7
-      : 0;
-  return historicalMean > 0 ? historicalMean : Math.max(0, item.avgDailyConsumption);
-}
-
-function startOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-function daysBetween(from: Date, to: Date): number {
-  return Math.max(
-    0,
-    Math.ceil((startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY_IN_MS),
-  );
-}
 
 export function assessStockout(
   item: InventoryItem,
@@ -62,47 +43,31 @@ export function assessStockout(
   today = new Date(),
 ): StockoutAssessment {
   const dailyUse = getAverageDailyConsumption(item);
-  const daysRemaining =
-    dailyUse === 0 ? Number.POSITIVE_INFINITY : item.currentStock / dailyUse;
+  const daysRemaining = dailyUse === 0 ? Number.POSITIVE_INFINITY : item.currentStock / dailyUse;
   const deliveryDate = item.expectedDeliveryDate
     ? new Date(`${item.expectedDeliveryDate}T00:00:00`)
     : null;
   const deliveryOverdue =
-    deliveryDate !== null &&
-    startOfDay(deliveryDate).getTime() < startOfDay(today).getTime();
-  const daysUntilDelivery = deliveryDate
-    ? daysBetween(today, deliveryDate)
-    : null;
+    deliveryDate !== null && startOfDay(deliveryDate).getTime() < startOfDay(today).getTime();
+  const daysUntilDelivery = deliveryDate ? daysBetween(today, deliveryDate) : null;
   const hasUsableDelivery = daysUntilDelivery !== null && !deliveryOverdue;
   const projectedAtDelivery =
     !hasUsableDelivery || daysUntilDelivery === null || dailyUse === 0
       ? null
-      : Math.max(
-          0,
-          item.currentStock - dailyUse * daysUntilDelivery + item.incomingQuantity,
-        );
+      : Math.max(0, item.currentStock - dailyUse * daysUntilDelivery + item.incomingQuantity);
   const stockoutBeforeDelivery =
-    hasUsableDelivery &&
-    daysUntilDelivery !== null &&
-    daysRemaining <= daysUntilDelivery;
+    hasUsableDelivery && daysUntilDelivery !== null && daysRemaining <= daysUntilDelivery;
   const coveredAfterDelivery =
-    projectedAtDelivery !== null &&
-    projectedAtDelivery / Math.max(dailyUse, 0.01) >= safetyDays;
+    projectedAtDelivery !== null && projectedAtDelivery / Math.max(dailyUse, 0.01) >= safetyDays;
 
   let risk: RiskLevel = "low";
   if (item.currentStock <= 0) {
     risk = "critical";
   } else if (daysRemaining <= CRITICAL_DAYS_THRESHOLD) {
     risk = "critical";
-  } else if (
-    stockoutBeforeDelivery ||
-    (projectedAtDelivery !== null && !coveredAfterDelivery)
-  ) {
+  } else if (stockoutBeforeDelivery || (projectedAtDelivery !== null && !coveredAfterDelivery)) {
     risk = "high";
-  } else if (
-    daysRemaining <= safetyDays ||
-    item.currentStock < item.minStock
-  ) {
+  } else if (daysRemaining <= safetyDays || item.currentStock < item.minStock) {
     risk = "medium";
   }
 
@@ -113,31 +78,28 @@ export function assessStockout(
       : daysUntilDelivery !== null && projectedAtDelivery !== null
         ? daysUntilDelivery + projectedAtDelivery / dailyUse
         : daysRemaining;
-    estimatedStockoutDate = new Date(
-      today.getTime() + stockoutDays * DAY_IN_MS,
-    );
+    estimatedStockoutDate = addCalendarDays(today, stockoutDays);
   }
 
   const confirmedShortage = item.currentStock <= 0;
-  const leadTimeReason =
-    deliveryOverdue
-      ? "the scheduled delivery is overdue"
-      : daysUntilDelivery === null
-        ? "no incoming delivery is scheduled"
-        : `the next delivery is ${daysUntilDelivery} day${daysUntilDelivery === 1 ? "" : "s"} away`;
+  const leadTimeReason = deliveryOverdue
+    ? "the scheduled delivery is overdue"
+    : daysUntilDelivery === null
+      ? "no incoming delivery is scheduled"
+      : `the next delivery is ${daysUntilDelivery} day${daysUntilDelivery === 1 ? "" : "s"} away`;
   const reason = confirmedShortage
     ? "Recorded stock is at zero; this is a confirmed stockout."
     : deliveryOverdue
       ? `The scheduled delivery is overdue; current stock covers about ${daysRemaining.toFixed(1)} days.`
-    : stockoutBeforeDelivery
-      ? `Current stock covers about ${daysRemaining.toFixed(1)} days, but ${leadTimeReason}.`
-      : risk === "critical"
-        ? `Current stock covers only about ${daysRemaining.toFixed(1)} days at recent use.`
-      : risk === "medium"
-        ? `Stock is below its minimum or ${safetyDays}-day safety cover.`
-        : risk === "high"
-          ? `Projected stock at delivery is below the ${safetyDays}-day safety reserve.`
-          : `Current stock covers about ${Math.floor(daysRemaining)} days at recent use.`;
+      : stockoutBeforeDelivery
+        ? `Current stock covers about ${daysRemaining.toFixed(1)} days, but ${leadTimeReason}.`
+        : risk === "critical"
+          ? `Current stock covers only about ${daysRemaining.toFixed(1)} days at recent use.`
+          : risk === "medium"
+            ? `Stock is below its minimum or ${safetyDays}-day safety cover.`
+            : risk === "high"
+              ? `Projected stock at delivery is below the ${safetyDays}-day safety reserve.`
+              : `Current stock covers about ${Math.floor(daysRemaining)} days at recent use.`;
 
   const targetStock = Math.max(
     item.minStock * 2,
@@ -191,10 +153,7 @@ export function getRedistributionRecommendations(
     const donors = matching
       .map((item) => ({
         item,
-        surplus: Math.max(
-          0,
-          item.currentStock - Math.max(item.minStock, item.safetyStock),
-        ),
+        surplus: Math.max(0, item.currentStock - Math.max(item.minStock, item.safetyStock)),
       }))
       .filter(({ surplus }) => surplus > 0)
       .sort((a, b) => {
@@ -209,28 +168,17 @@ export function getRedistributionRecommendations(
       .map((item) => {
         const assessment = assessStockout(item, safetyDays, today);
         const usableIncomingQuantity =
-          item.expectedDeliveryDate && !assessment.deliveryOverdue
-            ? item.incomingQuantity
-            : 0;
-        const target = Math.ceil(
-          item.minStock +
-            getAverageDailyConsumption(item) * targetDays,
-        );
+          item.expectedDeliveryDate && !assessment.deliveryOverdue ? item.incomingQuantity : 0;
+        const target = Math.ceil(item.minStock + getAverageDailyConsumption(item) * targetDays);
         return {
           item,
-          deficit: Math.max(
-            0,
-            target - item.currentStock - usableIncomingQuantity,
-          ),
+          deficit: Math.max(0, target - item.currentStock - usableIncomingQuantity),
           risk: assessment.risk,
           assessment,
         };
       })
       .filter(({ deficit, risk }) => deficit > 0 && risk !== "low")
-      .sort(
-        (a, b) =>
-          RISK_RANK[a.risk] - RISK_RANK[b.risk],
-      );
+      .sort((a, b) => RISK_RANK[a.risk] - RISK_RANK[b.risk]);
 
     for (const receiver of receivers) {
       for (const donor of donors) {
@@ -267,6 +215,9 @@ export function getRedistributionRecommendations(
           expiryRiskUnitsSaved: Math.min(quantity, expiry.atRiskUnits),
           distanceKm: feasibility.distanceKm,
           transitDays: feasibility.transitDays,
+          distanceUnknown: feasibility.distanceUnknown,
+          tripsRequired: feasibility.tripsRequired,
+          feasibilityReason: feasibility.reason,
         });
         donor.surplus -= quantity;
         receiver.deficit -= quantity;
@@ -283,11 +234,9 @@ export function applyRedistributionTransfer(
   safetyDays: number,
   today = new Date(),
 ) {
-  const recommendation = getRedistributionRecommendations(
-    inventory,
-    safetyDays,
-    today,
-  ).find((entry) => entry.id === recommendationId);
+  const recommendation = getRedistributionRecommendations(inventory, safetyDays, today).find(
+    (entry) => entry.id === recommendationId,
+  );
   if (!recommendation) return null;
 
   const donor = inventory.find((item) => item.id === recommendation.from.id);

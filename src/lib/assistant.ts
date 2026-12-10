@@ -54,7 +54,10 @@ function findItems(query: string, inventory: InventoryItem[]): InventoryItem[] {
 }
 
 function formatTransfer(recommendation: RedistributionRecommendation): string {
-  return `${recommendation.quantity} units of ${recommendation.itemName} from ${recommendation.from.centerName} to ${recommendation.to.centerName} (${recommendation.distanceKm} km, ${recommendation.transitDays} transit day${recommendation.transitDays === 1 ? "" : "s"}, ${recommendation.expiryRiskUnitsSaved} expiry-risk units saved)`;
+  const distance = recommendation.distanceUnknown
+    ? `distance unknown, assumed ${recommendation.distanceKm} km`
+    : `${recommendation.distanceKm} km`;
+  return `${recommendation.quantity} units of ${recommendation.itemName} from ${recommendation.from.centerName} to ${recommendation.to.centerName} (${distance}, ${recommendation.transitDays} transit day${recommendation.transitDays === 1 ? "" : "s"}, ${recommendation.tripsRequired} trip(s), ${recommendation.expiryRiskUnitsSaved} expiry-risk units saved). ${recommendation.feasibilityReason}`;
 }
 
 function relevantTransfers(

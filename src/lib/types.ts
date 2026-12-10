@@ -48,6 +48,8 @@ export type TransferRecord = {
   expiryRiskUnitsSaved?: number;
   distanceKm?: number;
   transitDays?: number;
+  distanceUnknown?: boolean;
+  tripsRequired?: number;
 };
 
 export type AppData = {

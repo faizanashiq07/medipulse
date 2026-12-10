@@ -362,6 +362,8 @@ function useController(): Controller {
         expiryRiskUnitsSaved: recommendation.expiryRiskUnitsSaved,
         distanceKm: recommendation.distanceKm,
         transitDays: recommendation.transitDays,
+        distanceUnknown: recommendation.distanceUnknown,
+        tripsRequired: recommendation.tripsRequired,
       };
       setData((previousData) => ({
         ...previousData,

@@ -73,9 +73,14 @@ export default function RedistributionView() {
             <div className="transfer-card-footer">
               <span>
                 <ShieldCheck size={14} />
-                {recommendation.distanceKm} km · {recommendation.transitDays} transit day(s) ·{" "}
+                {recommendation.distanceUnknown
+                  ? `Distance unknown (assumed ${recommendation.distanceKm} km)`
+                  : `${recommendation.distanceKm} km`}
+                {" · "}{recommendation.transitDays} transit day(s) ·{" "}
                 {recommendation.expiryRiskUnitsSaved} expiry-risk units saved
+                {" · "}{recommendation.tripsRequired} trip(s)
               </span>
+              <p>{recommendation.feasibilityReason}</p>
               <button
                 className="button button-primary button-small"
                 onClick={() => proposeTransfer(recommendation)}
@@ -121,8 +126,12 @@ export default function RedistributionView() {
                   {transfer.decidedBy ? ` · ${transfer.decidedBy}` : ""}
                 </small>
                 <small>
-                  {transfer.distanceKm ?? "Unknown"} km · {transfer.transitDays ?? "Unknown"} day
-                  transit · {transfer.expiryRiskUnitsSaved ?? 0} expiry-risk units saved
+                  {transfer.distanceUnknown
+                    ? `Distance unknown (assumed ${transfer.distanceKm ?? 25} km)`
+                    : `${transfer.distanceKm ?? "Unknown"} km`}
+                  {" · "}{transfer.transitDays ?? "Unknown"} day transit ·{" "}
+                  {transfer.tripsRequired ?? 1} trip(s) · {transfer.expiryRiskUnitsSaved ?? 0}{" "}
+                  expiry-risk units saved
                 </small>
               </span>
               {transfer.status === "proposed" ? (
